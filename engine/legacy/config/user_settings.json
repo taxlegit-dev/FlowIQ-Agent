@@ -1,0 +1,9 @@
+{
+  "_note": "Global defaults. Per-company settings live in config/companies/<company_id>/settings.json and are saved from the dashboard.",
+  "sync": {
+    "incremental_time": "12:30",
+    "full_day": 1,
+    "full_time": "12:30",
+    "timezone": "Asia/Kolkata"
+  }
+}

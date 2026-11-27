@@ -1,0 +1,225 @@
+# evidence_types.yaml - what supporting evidence UC1-UC5 use (Tally itself is always the primary source).
+# keywords: words in a file name / email subject that identify the type when a source holds mixed documents.
+types:
+  sales_invoices:     {name: "Sales invoices", used_by: [UC1, UC3, UC4, UC8], proves: "what was billed, to whom, terms and due date", keywords: [invoice, inv, tax invoice, commercial invoice, efi]}
+  purchase_invoices:  {name: "Purchase / vendor bills", used_by: [UC4, UC5, UC6, UC7], proves: "what the vendor billed; spots a bill entered twice", keywords: [bill, purchase, vendor invoice, pi]}
+  delivery_proof:     {name: "Proof of delivery and shipping documents", used_by: [UC1, UC3], proves: "goods reached the customer (POD, LR, bill of lading, shipping bill, airway bill)", keywords: [pod, delivery, lr, lorry, bill of lading, bl, shipping bill, awb, airway, packing list]}
+  customer_emails:    {name: "Customer correspondence", used_by: [UC1, UC2, UC3], proves: "promises to pay, disputes, remittance notes, replies to reminders", keywords: []}
+  vendor_emails:      {name: "Vendor correspondence", used_by: [UC4, UC5], proves: "vendor confirmations, credit-note promises, discount offers", keywords: []}
+  party_statements:   {name: "Statements of account / balance confirmations", used_by: [UC1, UC4], proves: "the party's own view of open bills; confirms or rules out a duplicate", keywords: [statement, soa, ledger, confirmation, balance confirmation]}
+  bank_records:       {name: "Bank statements and advices", used_by: [UC1, UC4], proves: "money actually received or paid (UTR, credit/debit advice)", keywords: [bank statement, advice, utr, neft, rtgs, swift, mt103]}
+  export_realisation: {name: "Export realisation (FIRC / e-BRC)", used_by: [UC1], proves: "foreign customer payment realised against shipping bill", keywords: [firc, ebrc, brc, realisation, realization]}
+  orders_dispatch:    {name: "Sales orders and dispatch plans", used_by: [UC2, UC3], proves: "open orders and the next shipment (adds to credit exposure)", keywords: [sales order, so, dispatch, delivery note, proforma, pi]}
+  purchase_orders_grn: {name: "Purchase orders and GRNs", used_by: [UC4, UC7], proves: "what was ordered and received against a bill", keywords: [purchase order, po, grn, goods receipt, mrn]}
+  approvals:          {name: "Approvals (credit limit, exceptions, discounts)", used_by: [UC2, UC3, UC4], proves: "who approved a limit, exception, release or write-off", keywords: [approval, approved, sanction, exception, limit]}
+  vendor_terms:  {name: "Vendor terms (agreements, credit terms)", used_by: [UC5], proves: "agreed credit days with the supplier", keywords: [agreement, terms, contract, credit days]}
+  statutory_challans: {name: "Tax challans and late-fee notices", used_by: [UC5], proves: "TDS/GST paid late, interest and late fees", keywords: [challan, tds, gst, gstr, late fee, interest, 26q, itns]}
+  credit_insurance:   {name: "Credit insurance (ECGC / trade credit)", used_by: [UC2], proves: "cover available on a buyer; reduces risk of a breach", keywords: [ecgc, credit insurance, buyer limit, policy]}
+  gstr2b:             {name: "GSTR-2B (GST portal, monthly)", used_by: [UC6], proves: "the input tax credit suppliers actually reported for you; compared bill by bill with your purchase register", keywords: [gstr2b, gstr-2b, gstr 2b, 2b, itc statement]}
+  customer_pos:       {name: "Customer purchase orders and invoicing instructions", used_by: [UC8], proves: "the rate, quantity, PO number and billing details the customer will check your invoice against", keywords: [customer po, buyer po, purchase order from, po copy, work order, invoicing instructions]}
+  contacts:           {name: "Contact list (party, email, mobile)", used_by: [UC1, UC2, UC3, UC4, UC5], proves: "who to send each message to", keywords: [contact, contacts, address book]}
+  # ---- registers used by the P2P / R2R manufacturing use cases (CSV / Excel; a sub-folder named after the type also classifies a file)
+  bom:                {name: "Bill of materials and standard cost", used_by: [UC11, UC28, UC29, UC32], proves: "components per finished unit, standard rates, conversion cost and scrap norm (when not kept in Tally)", keywords: [bom, bill of material, bill of materials, standard cost]}
+  reorder_levels:     {name: "Reorder levels and lead times", used_by: [UC11], proves: "reorder level, minimum order and lead time per item (when not kept in Tally)", keywords: [reorder level, reorder levels, reorder]}
+  vendor_change_log:  {name: "Vendor master change log", used_by: [UC21, UC22], proves: "who changed a supplier's bank / contact details, when, on whose request, and whether it was verified", keywords: [change log, master change, vendor change]}
+  vendor_master:      {name: "Vendor master (MSME status, agreements)", used_by: [UC18, UC19, UC22], proves: "MSME (Udyam) category, written payment agreement and agreed days per supplier", keywords: [vendor master, supplier master, msme register, udyam]}
+  employee_master:    {name: "Employee list", used_by: [UC22, UC39], proves: "employee names, mobiles and e-mails - to spot supplier masters linked to employees", keywords: [employee master, employee list, staff list]}
+  qc_register:        {name: "QC inward register", used_by: [UC13, UC14], proves: "quantity received and rejected per receipt note", keywords: [qc inward, qc register, quality inward, inspection register, rejection register]}
+  freight_rate_card:  {name: "Freight rate card", used_by: [UC16], proves: "agreed freight rate per route and minimum per trip", keywords: [rate card, freight rate]}
+  freight_lr_register: {name: "Freight LR register", used_by: [UC16], proves: "consignment (LR) number, route, weight and the receipt note it relates to", keywords: [lr register, lorry receipt register, freight lr]}
+  machine_hours:      {name: "Machine-hours register", used_by: [UC32], proves: "machine hours worked per product and month (activity base for overheads)", keywords: [machine hours, machine hour]}
+  budget:             {name: "Budget", used_by: [UC32, UC40], proves: "budget per ledger and month (when not kept in Tally)", keywords: [budget]}
+  fixed_asset_register: {name: "Fixed asset register", used_by: [UC25, UC34, UC42], proves: "assets with cost, date put to use, WDV, rate and status (sold / in use)", keywords: [fixed asset register, asset register, far]}
+  wip_register:       {name: "WIP / shop-floor register", used_by: [UC29], proves: "batches in process, quantity, stage and % complete on the count date", keywords: [wip register, work in progress, shop floor register]}
+  nrv_list:           {name: "Net realisable value list", used_by: [UC30], proves: "latest realisable price for slow / obsolete items", keywords: [nrv, realisable, realizable]}
+  physical_count:     {name: "Physical stock count sheet", used_by: [UC31], proves: "quantity counted per item and godown on the count date", keywords: [physical stock, stock count, physical count, count sheet]}
+  gstr1_summary:      {name: "GSTR-1 summary (as filed)", used_by: [UC38], proves: "taxable value and tax reported in GSTR-1 per month", keywords: [gstr 1, gstr1, gstr-1]}
+  gstr3b_summary:     {name: "GSTR-3B summary (as filed)", used_by: [UC38], proves: "output tax paid and input credit claimed in GSTR-3B per month", keywords: [gstr 3b, gstr3b, gstr-3b]}
+  payroll_register:   {name: "Payroll register", used_by: [UC39], proves: "gross pay, PF, ESI and TDS per employee and month", keywords: [payroll, salary register, wage register]}
+  tds_return:         {name: "TDS return summary (24Q / 26Q)", used_by: [UC17], proves: "TDS reported in the quarterly returns", keywords: [26q, 24q, tds return]}
+  marketplace_reports: {name: "Marketplace seller reports (Amazon Seller Central downloads)", used_by: [UC9, UC47, UC48, UC49, UC50, UC51, UC52, UC54], proves: "orders, settlements, fees, returns, claims, advertising and FBA stock as the marketplace reports them", keywords: [settlement, seller central, fba, amazon]}
+  close_checklist:    {name: "Month-end close checklist", used_by: [UC26], proves: "close tasks with owner, due date and status", keywords: [close checklist, month end close, closing checklist]}
+# Which types each use case checks (in order of importance)
+use_cases:
+  UC1: [sales_invoices, delivery_proof, customer_emails, bank_records, export_realisation, party_statements]
+  UC2: [orders_dispatch, approvals, credit_insurance, customer_emails]
+  UC3: [orders_dispatch, delivery_proof, approvals, customer_emails]
+  UC4: [purchase_invoices, sales_invoices, party_statements, bank_records, purchase_orders_grn, vendor_emails]
+  UC5: [vendor_terms, purchase_invoices, bank_records, statutory_challans, vendor_emails]
+  UC10: [purchase_invoices]
+  UC11: [bom, reorder_levels, orders_dispatch]
+  UC12: [purchase_invoices, purchase_orders_grn]
+  UC13: [qc_register, purchase_orders_grn]
+  UC14: [qc_register, purchase_invoices, vendor_emails]
+  UC15: [purchase_invoices]
+  UC16: [freight_rate_card, freight_lr_register, purchase_invoices]
+  UC17: [statutory_challans, tds_return, vendor_terms]
+  UC18: [vendor_master, purchase_invoices]
+  UC19: [vendor_master]
+  UC20: [party_statements, vendor_emails]
+  UC21: [vendor_change_log, bank_records]
+  UC22: [employee_master, vendor_change_log]
+  UC23: [approvals, purchase_orders_grn]
+  UC24: [party_statements]
+  UC25: [purchase_invoices, fixed_asset_register]
+  UC26: [close_checklist]
+  UC27: [bank_records]
+  UC28: [bom]
+  UC29: [wip_register, bom]
+  UC30: [nrv_list]
+  UC31: [physical_count]
+  UC32: [machine_hours, budget, bom]
+  UC33: [purchase_invoices]
+  UC34: [fixed_asset_register]
+  UC36: [bank_records, party_statements]
+  UC37: [approvals]
+  UC38: [gstr1_summary, gstr3b_summary, gstr2b]
+  UC39: [payroll_register, statutory_challans, employee_master]
+  UC40: [budget]
+  UC41: [bank_records]
+  UC42: [fixed_asset_register, statutory_challans]
+# Key evidence per use case: when a REAL document of any of these types is found for the action, it shows "Evidence attached";
+# real documents of other types only = "Evidence partly attached"; none = "Evidence missing". Missing evidence never blocks an action...
+key_evidence:
+  UC1: [customer_emails, party_statements, member_dues_register, sales_invoices]
+  UC2: [orders_dispatch, approvals]
+  UC3: [orders_dispatch, delivery_proof]
+  UC4: [party_statements, bank_records]
+  UC5: [vendor_terms, purchase_invoices]
+# ...except these actions: they change the books or ask a party for money back, so they need a REAL document of one of these types first.
+required_evidence:
+  refund_request: [party_statements, bank_records]
+  reverse_voucher: [party_statements, bank_records]
+# Without a source an evidence type shows as Missing.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Documents from the folders added in the FlowIQ agent (evidence_intake.py). Nothing here names a company, a folder or a file.
+# intake: how sure FlowIQ must be before a file's data is used.  >= accept: used.  >= review: held until someone confirms it
+# (shown in Data > Sources).  Lower: held as "not recognised".  Held data never enters a calculation or an action.
+intake:
+  accept: 0.85
+  review: 0.60
+  max_ai_files_per_run: 40
+  sample_rows: 20
+  text_chars: 4000
+  # columns never read, sent or stored (matched against the column heading)
+  secret_columns: '(?i)(pass\s*(word|wd|code)?$|^pwd$|\bpin\b|\botp\b|\bcvv\b|\bcvc\b|secret|token|api[ _-]?key|credential|login|user\s*name|username|security\s*(answer|question))'
+# Where a validated file must also be placed for the use cases that read a fixed folder ({period} = YYYY-MM from the file).
+placement:
+  gstr2b: "gstr2b/{period}"
+  marketplace_reports: "amazon/_from_sources/{source}"
+# The columns each register is read by (the first name of each field is what the use cases look for). A file's own headings
+# are mapped to these; unmapped columns are kept, renamed x_<heading>, so they never shadow a mapped one.
+# check: text | number | date | month | email | mobile | party (must match a Tally customer or supplier)
+fields:
+  contacts:
+    - {name: party, check: party, required: true, desc: "customer or supplier name as in Tally"}
+    - {name: email, check: email, desc: "email address(es) of the party"}
+    - {name: mobile, check: mobile, desc: "mobile / WhatsApp number"}
+    - {name: contact_person, check: text, desc: "person to address"}
+    - {name: cc, check: email, desc: "email to copy"}
+  vendor_master:
+    - {name: vendor, check: text, required: true, desc: "supplier name"}
+    - {name: msme_category, check: text, desc: "MSME category: micro / small / medium"}
+    - {name: udyam, check: text, desc: "Udyam registration number"}
+    - {name: credit_days, check: number, desc: "agreed credit days"}
+    - {name: written_agreement, check: text, desc: "written payment agreement yes / no"}
+  employee_master:
+    - {name: name, check: text, required: true, desc: "employee name"}
+    - {name: email, check: email, desc: "employee email"}
+    - {name: mobile, check: mobile, desc: "employee mobile"}
+  bom:
+    - {name: finished_good, check: text, required: true, desc: "finished product"}
+    - {name: component, check: text, required: true, desc: "raw material / component"}
+    - {name: qty_per_unit, check: number, required: true, desc: "component quantity per finished unit"}
+    - {name: std_rate, check: number, desc: "standard rate of the component"}
+    - {name: expected_scrap, check: number, desc: "expected scrap %"}
+    - {name: conversion, check: number, desc: "conversion cost per unit"}
+  reorder_levels:
+    - {name: item, check: text, required: true, desc: "stock item"}
+    - {name: reorder_level, check: number, desc: "reorder level"}
+    - {name: minimum_order, check: number, desc: "minimum order quantity"}
+    - {name: lead_time, check: number, desc: "lead time in days"}
+    - {name: preferred_supplier, check: text, desc: "preferred supplier"}
+  qc_register:
+    - {name: date, check: date, desc: "inspection / receipt date"}
+    - {name: grn, check: text, desc: "receipt note (GRN / MRN) number"}
+    - {name: vendor, check: text, required: true, desc: "supplier"}
+    - {name: item, check: text, desc: "item"}
+    - {name: qty_received, check: number, desc: "quantity received"}
+    - {name: qty_rejected, check: number, required: true, desc: "quantity rejected"}
+    - {name: remark, check: text, desc: "QC remark"}
+  freight_rate_card:
+    - {name: transporter, check: text, desc: "transporter"}
+    - {name: route, check: text, required: true, desc: "route (from - to)"}
+    - {name: rate_per_kg, check: number, required: true, desc: "agreed rate"}
+    - {name: minimum, check: number, desc: "minimum charge per trip"}
+  freight_lr_register:
+    - {name: lr, check: text, required: true, desc: "lorry receipt (LR) number"}
+    - {name: grn, check: text, desc: "receipt note it relates to"}
+    - {name: route, check: text, desc: "route"}
+    - {name: weight, check: number, desc: "weight"}
+  vendor_change_log:
+    - {name: date, check: date, required: true, desc: "date of the change"}
+    - {name: vendor, check: text, required: true, desc: "supplier"}
+    - {name: field, check: text, desc: "what was changed (bank account, email ...)"}
+    - {name: old, check: text, desc: "old value"}
+    - {name: new, check: text, desc: "new value"}
+    - {name: source, check: text, desc: "who asked for it / how"}
+    - {name: verified, check: text, desc: "verified by call-back yes / no"}
+  close_checklist:
+    - {name: task, check: text, required: true, desc: "close task"}
+    - {name: owner, check: text, desc: "owner"}
+    - {name: due, check: date, desc: "due date"}
+    - {name: status, check: text, desc: "status"}
+    - {name: blocker, check: text, desc: "blocker"}
+  wip_register:
+    - {name: batch, check: text, desc: "batch / job number"}
+    - {name: item, check: text, required: true, desc: "product in process"}
+    - {name: material, check: number, desc: "material cost in the batch"}
+    - {name: qty, check: number, desc: "quantity"}
+    - {name: complete, check: number, desc: "% complete"}
+  nrv_list:
+    - {name: item, check: text, required: true, desc: "stock item"}
+    - {name: latest_realisable, check: number, required: true, desc: "latest realisable price"}
+    - {name: basis, check: text, desc: "basis of the price"}
+  physical_count:
+    - {name: item, check: text, required: true, desc: "stock item"}
+    - {name: godown, check: text, desc: "godown / location"}
+    - {name: physical_qty, check: number, required: true, desc: "quantity counted"}
+  machine_hours:
+    - {name: month, check: month, required: true, desc: "month"}
+    - {name: machine_hours, check: number, required: true, desc: "machine hours"}
+    - {name: finished_good, check: text, desc: "product"}
+  budget:
+    - {name: ledger, check: text, required: true, desc: "ledger"}
+    - {name: month, check: month, required: true, desc: "month"}
+    - {name: budget, check: number, required: true, desc: "budget amount"}
+  fixed_asset_register:
+    - {name: asset, check: text, required: true, desc: "asset"}
+    - {name: block, check: text, desc: "block of assets"}
+    - {name: cost, check: number, desc: "cost"}
+    - {name: date_put_to_use, check: date, desc: "date put to use"}
+    - {name: rate, check: number, desc: "depreciation rate"}
+    - {name: wdv, check: number, desc: "written-down value"}
+    - {name: status, check: text, desc: "in use / sold / scrapped"}
+    - {name: in_books, check: text, desc: "recorded in the books yes / no"}
+  gstr1_summary:
+    - {name: month, check: month, required: true, desc: "tax period"}
+    - {name: taxable, check: number, desc: "taxable value"}
+    - {name: tax_amount, check: number, desc: "total tax"}
+  gstr3b_summary:
+    - {name: month, check: month, required: true, desc: "tax period"}
+    - {name: output, check: number, desc: "output tax"}
+    - {name: itc, check: number, desc: "input tax credit claimed"}
+  payroll_register:
+    - {name: month, check: month, required: true, desc: "pay month"}
+    - {name: gross, check: number, required: true, desc: "gross pay"}
+    - {name: employee, check: text, desc: "employee"}
+    - {name: pf, check: number, desc: "PF"}
+    - {name: esi, check: number, desc: "ESI"}
+    - {name: tds, check: number, desc: "TDS"}
+  tds_return:
+    - {name: month, check: month, required: true, desc: "month / quarter"}
+    - {name: ledger, check: text, desc: "TDS ledger / section"}
+    - {name: tds_per_return, check: number, required: true, desc: "TDS reported"}

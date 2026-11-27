@@ -1,0 +1,23 @@
+# companies.yaml - every Tally company FlowIQ Automation processes. Adding a company = adding an entry here
+# (plus optional override files in config/companies/<company_id>/). No code changes needed. See docs/ADD_NEW_COMPANY.md.
+#
+# Fields
+#   tally_name    exact company name as shown in Tally (company_id = this name made file-safe)
+#   alias         short display name
+#   enabled       false = skipped by sync, processing, MIS and the dashboard (data kept)
+#   from          first date to fetch (YYYYMMDD); default = settings.yaml default_from / books-from
+#   as_of         reporting date for overdue / ageing: sync_date (default: the date Tally was read) | latest_voucher | today | YYYY-MM-DD
+#                 (Company settings > Reporting date in FlowIQ overrides it)
+#   entity_type   what the business is (drives which use cases apply); "unconfirmed" until the owner confirms
+#   preview_only  true = findings shown as Preview only: no Ready actions, no approval, nothing sent
+#   slug          short lower-case name of the company
+#
+# Example (the setup adds the real entry for you):
+#  - tally_name: "ACME TRADERS PVT LTD"
+#    alias: Acme Traders
+#    enabled: true
+#    as_of: sync_date
+#    entity_type: unconfirmed
+#    preview_only: true
+#    slug: acmetraders
+companies: []

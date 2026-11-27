@@ -1,0 +1,30 @@
+{
+ "_note": "WhatsApp reminders (docs/WHATSAPP_SETUP.md). Off until set up. Live by default: every approved reminder goes to the customer's own mobile (contact sheet or Tally); nothing is sent without approval in the Action Hub. live_companies empty = every company. The API key is never stored here: the Windows agent reads it from %USERPROFILE%\\.flowiq_automation\\ (smartping_key.txt / whatsapp_token.txt / whatsapp_key.txt).",
+ "provider": "smartping",
+ "enabled": false,
+ "send_mode": "live",
+ "test_recipients": [],
+ "live_companies": [],
+ "templates": {
+  "payment_reminder": {
+   "name": "",
+   "language": "en",
+   "category": "UTILITY",
+   "text": "Dear {{1}},\n\nThis is a reminder from {{2}} that *\u20b9{{3}}* against bill(s) {{4}} was due on {{5}} and is now *{{6}} days overdue*.\n\nPlease arrange the payment at the earliest.\n\nThank you",
+   "params": [
+    "customer name",
+    "company name",
+    "overdue amount",
+    "bill number(s)",
+    "earliest due date",
+    "days overdue"
+   ]
+  }
+ },
+ "api": {
+  "url": "",
+  "campaign_name": "",
+  "source": "FlowIQ_Automation",
+  "destination_format": "10digit"
+ }
+}

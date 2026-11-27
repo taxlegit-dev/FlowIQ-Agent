@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlowIQ Agent setup</title>
+<style>
+  :root{--navy:#1E3A8A;--blue:#2563EB;--red:#DC2626;--green:#16A34A;--ink:#111827;--mute:#6B7280;--line:#E5E7EB}
+  *{box-sizing:border-box} body{margin:0;font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:var(--ink);background:#F8FAFC}
+  header{background:var(--navy);color:#fff;padding:16px 24px;font-weight:600;font-size:18px}
+  main{max-width:760px;margin:24px auto;padding:0 16px}
+  section{background:#fff;border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:16px}
+  h2{margin:0 0 12px;font-size:16px} label{display:block;margin:8px 0 4px;font-weight:500}
+  input[type=text],input[type=number],select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+  button{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:9px 16px;font:inherit;cursor:pointer;margin-top:12px}
+  button.ghost{background:#fff;color:var(--blue);border:1px solid var(--blue)} button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:12px} .row>*{flex:1} .mute{color:var(--mute);font-size:13px}
+  .ok{color:var(--green)} .err{color:var(--red)} .code{font:600 28px/1 monospace;letter-spacing:4px;margin:8px 0}
+  .radio{display:flex;gap:20px;margin:4px 0 8px} .radio label{display:flex;gap:6px;align-items:center;font-weight:400;margin:0}
+  table{width:100%;border-collapse:collapse;margin-top:8px} td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);font-size:14px}
+  .steps{display:grid;gap:10px;margin-top:12px} .step{display:flex;gap:12px;align-items:flex-start} .step>div{flex:1}
+  .num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:600;font-size:13px;margin-top:6px}
+  .pick{display:flex;gap:8px;align-items:center} .pick input{flex:1} .pick button{margin-top:0;white-space:nowrap}
+  h3.sub{font-size:14px;margin:20px 0 4px} td .mute{display:block}
+  .warn{background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px;margin-top:10px;font-size:13px}
+</style>
+</head>
+<body>
+<header>FlowIQ Agent</header>
+<main>
+  <section id="acct"><h2>1. FlowIQ account</h2>
+    <div id="acctState" class="mute">Loading…</div>
+    <div id="pairForm" hidden>
+      <label for="server">FlowIQ address</label><input id="server" type="text" placeholder="https://app.flowiq.in">
+      <label for="aname">Name for this computer</label><input id="aname" type="text" placeholder="Accounts PC">
+      <button id="pairBtn">Connect this computer</button>
+      <div id="pairInfo"></div>
+    </div>
+  </section>
+
+  <section id="tallySec"><h2>2. TallyPrime connection</h2>
+    <div class="radio">
+      <label><input type="radio" name="mode" value="local" checked> Local (Tally on this PC)</label>
+      <label><input type="radio" name="mode" value="server"> Server (Tally on another machine)</label>
+    </div>
+    <div id="serverFields" hidden>
+      <div class="row">
+        <div><label for="host">Server IP address or hostname</label><input id="host" type="text" placeholder="192.168.1.20"></div>
+        <div style="max-width:140px"><label for="port">Port</label><input id="port" type="number" min="1" max="65535" value="9000"></div>
+      </div>
+      <label style="font-weight:400"><input type="checkbox" id="allowPublic"> This is a public internet address and I accept the risk</label>
+      <div class="mute">Tally's port has no encryption or password. Use a LAN or VPN address, or install this agent on the Tally server and use Local.</div>
+    </div>
+    <div id="localFields"><label for="lport">Port</label><input id="lport" type="number" min="1" max="65535" value="9000" style="max-width:140px"></div>
+    <button id="testBtn">Test connection</button>
+    <div id="probe"></div>
+    <div id="pickWrap" hidden>
+      <table><thead><tr><th>Use</th><th>Company open in TallyPrime</th><th>Books from</th><th>Allow approved Tally entries</th></tr></thead><tbody id="pick"></tbody></table>
+      <button id="saveBtn">Save connection and companies</button><div id="saveMsg"></div>
+    </div>
+  </section>
+
+  <section id="folders"><h2>3. Folders with documents</h2>
+    <div class="mute">Add any folder FlowIQ should read - contact lists, GSTR-2B downloads, invoices, statements, registers,
+      marketplace reports. Any name, any layout, anywhere on this PC or the network. FlowIQ works out what each file is and
+      asks you in FlowIQ (Data &gt; Documents) about anything it is not sure of. The folder is only read, never changed.</div>
+    <div class="steps">
+      <div class="step"><span class="num">1</span><div><label for="srcCo">Company</label><select id="srcCo"></select></div></div>
+      <div class="step"><span class="num">2</span><div><label for="srcPath">Folder</label>
+        <div class="pick"><input id="srcPath" type="text" placeholder="Click Browse, or paste a path like C:\Users\you\Documents\Contacts">
+          <button id="srcBrowse" class="ghost" type="button">Browse…</button></div>
+        <div class="mute">Or paste the path: open the folder in File Explorer, click the address bar, copy the path (Ctrl+C) and paste it here (Ctrl+V).
+          Network folders work too, e.g. \\server\Bills. Quotes from "Copy as path" are fine.</div></div></div>
+      <div class="step"><span class="num">3</span><div><label for="srcLabel">Name shown in FlowIQ <span class="mute">(optional)</span></label>
+        <input id="srcLabel" type="text" placeholder="The folder's own name is used"></div></div>
+    </div>
+    <button id="srcAdd">Add folder</button><div id="srcMsg"></div>
+    <h3 class="sub">Folders FlowIQ reads</h3>
+    <table><thead><tr><th>Company</th><th>Name</th><th>Folder</th><th>Status</th><th></th></tr></thead><tbody id="srcList"></tbody></table>
+    <div id="srcEmpty" class="mute">No folders added yet.</div>
+  </section>
+</main>
+<script>
+const T = new URLSearchParams(location.hash.slice(1)).get("t") || sessionStorage.getItem("t") || "";
+if (T) { sessionStorage.setItem("t", T); history.replaceState(null, "", "/"); }
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+async function api(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-FlowIQ-Token": T}, body: JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({error: "unexpected answer"}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function msg(box, text, ok) { box.replaceChildren(el("p", text, ok ? "ok" : "err")); }
+const mode = () => document.querySelector("input[name=mode]:checked").value;
+document.querySelectorAll("input[name=mode]").forEach(r => r.onchange = () => { $("serverFields").hidden = mode() !== "server"; $("localFields").hidden = mode() === "server"; $("pickWrap").hidden = true; });
+
+let S = {};
+async function load() {
+  try { S = await api("/api/state"); } catch (e) { $("acctState").textContent = e.message; return; }
+  $("acctState").replaceChildren(S.paired ? el("span", `Connected to ${S.server} as "${S.agent_name}".`, "ok") : el("span", "Not connected yet."));
+  $("pairForm").hidden = S.paired; $("server").value ||= S.server || "";
+  if (S.pairing && S.pairing.status === "waiting") showPair(S.pairing);
+  if (S.tally) { document.querySelector(`input[name=mode][value=${S.tally.mode}]`).checked = true; $("serverFields").hidden = S.tally.mode !== "server"; $("localFields").hidden = S.tally.mode === "server";
+    if (S.tally.mode === "server") { $("host").value = S.tally.host; $("port").value = S.tally.port; $("allowPublic").checked = !!S.tally.allow_public; } else $("lport").value = S.tally.port; }
+  $("srcCo").replaceChildren(...(S.companies || []).map(c => { const o = el("option", c.tally_name); o.value = c.company_key; return o; }));
+  const rows = [];
+  for (const [k, list] of Object.entries(S.sources || {})) for (const s of list) {
+    const st = s.processed_at ? `${s.files} file(s) · ${s.accepted} in use · ${s.review} to check · ${s.held} held${s.unsupported ? ` · ${s.unsupported} not readable` : ""}` : (s.files ? `${s.files} file(s) copied · being read` : "Waiting for the first read (within a few minutes)");
+    const tr = el("tr"); tr.append(el("td", (S.companies.find(c => c.company_key === k) || {}).tally_name || k), el("td", s.label), el("td", s.path), el("td", st));
+    const b = el("button", "Remove", "ghost"); b.style.marginTop = "0"; b.onclick = async () => { if (confirm(`Stop reading "${s.label}"? Its files are no longer used; the folder itself is not touched.`)) { await api("/api/sources/remove", {company_key: k, id: s.id}); load(); } };
+    const td = el("td"); td.append(b); tr.append(td); rows.push(tr); }
+  $("srcEmpty").hidden = rows.length > 0;
+  $("srcList").replaceChildren(...rows);
+}
+function showPair(p) {
+  $("pairInfo").replaceChildren(el("p", "Approve this computer in FlowIQ (a browser tab has opened) with this code:"), el("div", p.user_code, "code"), el("p", p.verification_uri, "mute"));
+}
+$("pairBtn").onclick = async () => {
+  $("pairBtn").disabled = true;
+  try { showPair(await api("/api/pair", {server: $("server").value, agent_name: $("aname").value}));
+    const t = setInterval(async () => { const s = await api("/api/state"); if (s.paired || (s.pairing && s.pairing.status !== "waiting")) { clearInterval(t); $("pairBtn").disabled = false; if (!s.paired) msg($("pairInfo"), "The code expired or was declined. Try again.", false); load(); } }, 3000);
+  } catch (e) { msg($("pairInfo"), e.message, false); $("pairBtn").disabled = false; }
+};
+function tallyBody() { return mode() === "server" ? {mode: "server", host: $("host").value, port: $("port").value, allow_public: $("allowPublic").checked} : {mode: "local", host: "localhost", port: $("lport").value}; }
+function showProbe(r) {
+  S.last_probe = r;
+  const box = $("probe"); box.replaceChildren();
+  if (!r.ok) { box.append(el("p", r.message, "err")); if (r.fix) box.append(el("div", r.fix, "warn")); $("pickWrap").hidden = true; return; }
+  box.append(el("p", `${r.message} (${r.latency_ms} ms)`, "ok"));
+  const chosen = new Set((S.companies || []).map(c => c.tally_name)), tw = new Set((S.companies || []).filter(c => c.tally_write).map(c => c.tally_name));
+  $("pick").replaceChildren(...r.companies.map(c => { const tr = el("tr");
+    const a = el("input"); a.type = "checkbox"; a.value = c.name; a.className = "use"; a.checked = chosen.has(c.name) || r.companies.length === 1;
+    const w = el("input"); w.type = "checkbox"; w.value = c.name; w.className = "tw"; w.checked = tw.has(c.name);
+    const t1 = el("td"), t4 = el("td"); t1.append(a); t4.append(w); tr.append(t1, el("td", c.name), el("td", c.books_from || "—"), t4); return tr; }));
+  $("pickWrap").hidden = false;
+}
+$("testBtn").onclick = async () => {
+  $("testBtn").disabled = true; $("probe").replaceChildren(el("p", "Testing…", "mute"));
+  try { showProbe(mode() === "local" ? await api("/api/tally/detect", {port: $("lport").value}) : await api("/api/tally/test", tallyBody())); }
+  catch (e) { msg($("probe"), e.message, false); } finally { $("testBtn").disabled = false; }
+};
+$("saveBtn").onclick = async () => {
+  const use = [...document.querySelectorAll("input.use:checked")].map(x => x.value), tw = [...document.querySelectorAll("input.tw:checked")].map(x => x.value);
+  try { const r = await api("/api/tally/save", {...tallyBody(), host: mode() === "local" ? ((S.last_probe || {}).endpoint || {}).host || "localhost" : $("host").value, companies: use, tally_write: tw});
+    r.saved ? msg($("saveMsg"), `Saved ${r.companies.length} company(ies).`, true) : msg($("saveMsg"), r.message || "Not saved", false); load(); }
+  catch (e) { msg($("saveMsg"), e.message, false); }
+};
+$("srcBrowse").onclick = async () => {
+  const b = $("srcBrowse"); b.disabled = true;
+  msg($("srcMsg"), "A folder window is opening on this PC (check the taskbar if you do not see it) - choose the folder and click OK.", true);
+  try { const r = await api("/api/sources/browse", {});
+    if (r.path) { $("srcPath").value = r.path; if (!$("srcLabel").value) $("srcLabel").placeholder = r.path.split(/[\\/]/).pop() || ""; msg($("srcMsg"), "Folder chosen - click Add folder.", true); }
+    else msg($("srcMsg"), "No folder chosen. Click Browse again, or paste the folder's path.", false); }
+  catch (e) { msg($("srcMsg"), e.message, false); }
+  finally { b.disabled = false; }
+};
+$("srcAdd").onclick = async () => {
+  try { await api("/api/sources/add", {company_key: $("srcCo").value, label: $("srcLabel").value, path: $("srcPath").value}); msg($("srcMsg"), "Folder added. FlowIQ reads it now.", true); $("srcPath").value = ""; $("srcLabel").value = ""; load(); }
+  catch (e) { msg($("srcMsg"), e.message, false); }
+};
+load();
+</script>
+</body>
+</html>

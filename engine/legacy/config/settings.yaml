@@ -1,0 +1,41 @@
+# settings.yaml - environment settings. Edit values only; keep the structure.
+tally:
+  connector: mirror         # mirror = universal connector (full copy of all Tally data, changes only) | classic = previous field-list fetch
+  host: localhost            # Tally runs on this PC
+  port: 9000                 # F1 > Settings > Connectivity > Port
+  timeout_seconds: 180
+  retries: 3
+  pause_between_calls_seconds: 0.5
+  # first / full fetch of vouchers and orders in date windows (financial quarters, or ~window_max_vouchers each once a census exists)
+  window_timeout_seconds: 600   # one window taking longer -> wait until Tally is free, then fetch it in two halves
+  window_max_vouchers: 20000    # target size of one window
+  window_max_mb: 40             # a reply larger than this makes the next windows smaller
+  busy_wait_seconds: 900        # how long to wait for Tally to finish a slow request before splitting
+  # daily / on-demand sync after the first fetch
+  incremental_mode: changes_only   # changes_only = only vouchers created/edited since the last stored AlterID | full_history = whole history every day
+  deletion_check: daily            # daily | weekly | off - light list of every voucher (GUID, AlterID, date) to catch deletions; the monthly full sync always checks
+  default_from: ""           # global first-run start (YYYYMMDD); a company's own `from:` in companies.yaml wins; blank = previous FY start
+schedule:
+  daily_time: "07:30"        # IST
+  timezone: Asia/Kolkata
+  month_end_rerun_day: 3
+currency: INR
+fy_start_month: 4
+storage:
+  mode: local                # local | drive | both  (Drive mirror needs the Google Drive connector)
+  drive_folder: FlowIQ_Automation
+  keep_daily_snapshots_days: 90
+paths:
+  root: .
+emails:
+  test_recipients: []                          # SET DURING SETUP: the owner's own mailbox (MIS reports and the owner's copies)
+  send_mode: live                              # live (default) = approved emails go to the real contacts. Nothing is sent without approval in the Action Hub.
+  # Optional restriction, set ONLY here (never from the dashboard) and only if the owner asks in chat:
+  live_companies: []                           # company_ids allowed to email real parties (empty = every company)
+  stakeholders: []
+evidence_sources:
+  - {type: local_folder, path: companies/<company>/evidence}
+  - {type: google_drive, enabled: false}
+  - {type: email, enabled: false}
+dashboard:
+  url: ""                    # SET DURING SETUP: the published dashboard link (used in emails for one-click replies)

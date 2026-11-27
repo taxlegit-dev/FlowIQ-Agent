@@ -1,0 +1,31 @@
+# playbooks.yaml - investigation -> evidence -> action -> approval -> automation -> verification, per use case.
+# Wording of reminders lives here; edit text freely. {party} {amount} {invoices} {days} {as_of} {company} are filled in ({days} = days overdue at the reporting date {as_of}).
+UC1:
+  name: Overdue receivables (reference playbook)
+  investigate:
+    - Check Tally for On Account / unallocated receipts, advances and credit notes that explain the gap
+    - Check documents - proof of delivery, dispute emails, promise-to-pay, prior reminders
+    - Write the likely cause onto the finding
+  evidence: [Invoice in Tally, Proof of delivery, Customer correspondence]
+  approval: Finance manager approves every outgoing reminder; Level 3+ needs finance head
+  automation: [Draft tiered reminder, Track promise-to-pay, Match next Tally receipt to the action]
+  verify: A Tally Receipt voucher from the party after the action date, amount >= 90% of the promise or overdue
+  reminder_levels:
+    - {level: 0, from_days: -3, to_days: 0, tone: courteous pre-due nudge, cc: "", subject: "Upcoming due date - {company}",
+       body: "Dear {party},\n\nA friendly reminder that the invoices below fall due shortly:\n{invoices}\n\nKindly arrange payment by the due date.\n\nRegards,\nAccounts, {company}"}
+    - {level: 1, from_days: 1, to_days: 15, tone: polite reminder, cc: "", subject: "Payment reminder - {amount} outstanding",
+       body: "Dear {party},\n\nOur records show the following invoices are now past due:\n{invoices}\n\nTotal outstanding: {amount}. We would appreciate payment at the earliest, or a note if anything is pending from our side.\n\nRegards,\nAccounts, {company}"}
+    - {level: 2, from_days: 16, to_days: 30, tone: firm reminder, cc: sales owner, subject: "Second reminder - {amount} overdue",
+       body: "Dear {party},\n\nDespite our earlier reminder, invoices totalling {amount} remain unpaid ({days} days overdue as of {as_of}):\n{invoices}\n\nPlease release payment within 7 days or let us know of any dispute so we can resolve it.\n\nRegards,\nAccounts, {company}"}
+    - {level: 3, from_days: 31, to_days: 60, tone: finance head escalation, cc: finance head, subject: "Escalation - {amount} overdue, payment date required",
+       body: "Dear {party},\n\nInvoices totalling {amount} are {days} days overdue as of {as_of}:\n{invoices}\n\nWe request a firm payment date in writing within 3 working days. Further supplies may be reviewed until this is settled.\n\nRegards,\nFinance Head, {company}"}
+    - {level: 4, from_days: 61, to_days: 99999, tone: management escalation, cc: management, subject: "Final notice - {amount} overdue",
+       body: "Dear {party},\n\nThis is a final notice for invoices totalling {amount}, overdue by up to {days} days as of {as_of}:\n{invoices}\n\nUnless payment or an agreed settlement plan is received within 7 days, we will place further dispatches on hold and may initiate recovery proceedings.\n\nRegards,\nManagement, {company}"}
+UC2: {name: Credit-limit breach, investigate: [Confirm exposure incl. open orders, Check limit approval], approval: Credit controller + sales head,
+      automation: [Draft credit-review note], verify: Next sync shows utilisation below warn level or a limit set in Tally}
+UC3: {name: Overdue + new dispatch, investigate: [List invoices raised after overdue threshold, Check exception approvals], approval: Finance head decides dispatch hold,
+      automation: [Draft dispatch-hold recommendation], verify: No new invoice until overdue cleared, or approved exception recorded}
+UC4: {name: Duplicate invoice / payment, investigate: [Compare both documents, Check vendor/customer statement, Check bank statement for UTR], approval: Accounts manager confirms duplicate,
+      automation: [Draft recovery / credit request to party, Flag next payment for hold], verify: Reversal or debit/credit note appears in Tally}
+UC5: {name: Early payment and penalties, investigate: [Confirm vendor credit terms in Tally], approval: A person decides whether to ask the supplier for a discount,
+      automation: [Internal paid-early note (no discount figure), Penalty flag to finance head], verify: Decision recorded, or next payments on the due date}

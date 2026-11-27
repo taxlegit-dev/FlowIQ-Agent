@@ -1,0 +1,116 @@
+# data_requirements.yaml - what the Tally connector fetches and why.
+# Add a dataset or a field here; no code change needed. Field lists are the TAG names Tally returns.
+# kind: collection = custom TDL collection (Export only) ; daybook = Day Book report in monthly chunks
+#       report = a built-in Tally report ; derived = computed from other datasets after fetch
+datasets:
+  company:
+    kind: collection
+    tally_type: Company
+    feeds: All
+    fields: [NAME, GUID, STARTINGFROM, BOOKSFROM, BASICCURRENCYNAME, GSTREGISTRATIONNUMBER, STATENAME, GSTREGISTRATIONTYPE]
+  groups:
+    kind: collection
+    tally_type: Group
+    feeds: All
+    fields: [NAME, GUID, MASTERID, ALTERID, PARENT, ISREVENUE, ISDEEMEDPOSITIVE, AFFECTSGROSSPROFIT]
+  ledgers:
+    kind: collection
+    tally_type: Ledger
+    period: false            # master fields only - no period totals (a full-period ledger pull can freeze Tally)
+    feeds: UC1-3, UC5, UC6, UC10, UC13
+    fields: [NAME, GUID, MASTERID, ALTERID, PARENT, OPENINGBALANCE, CREDITLIMIT, BILLCREDITPERIOD, ISBILLWISEON, PARTYGSTIN, GSTREGISTRATIONTYPE, INCOMETAXNUMBER, LEDSTATENAME, COUNTRYNAME, PINCODE, EMAIL, LEDGERMOBILE, ADDRESS, IFSCODE, ACCOUNTNUMBER, BANKNAME, CREATEDDATE, ALTEREDON, ENTEREDBY, ALTEREDBY, GSTDUTYHEAD, TAXTYPE, GSTTYPEOFSUPPLY, LEDGSTREGDETAILS.*, LEDMAILINGDETAILS.*, PAYMENTDETAILS.*]
+  # no ledger_balances dataset: period-wise ledger collections can hang Tally for minutes.
+  # Balances are derived: master opening balance (books-from) + voucher lines; tied out to Tally's own trial balance.
+  stock_items:
+    kind: collection
+    tally_type: StockItem
+    period: false
+    feeds: UC7, UC9, UC14
+    fields: [NAME, GUID, MASTERID, ALTERID, PARENT, CATEGORY, BASEUNITS, GSTAPPLICABLE, HSNCODE, OPENINGBALANCE, OPENINGVALUE, OPENINGRATE, CLOSINGBALANCE, CLOSINGVALUE, CLOSINGRATE, STANDARDCOST, STANDARDPRICE, GSTTYPEOFSUPPLY, GSTDETAILS.*, HSNDETAILS.*, FULLPRICELIST.*]
+    # HSN / taxability / IGST rate are read from the GST sub-lists (GST_TAXABILITY, GST_IGST_RATE); price levels -> price_lists.csv
+  # ---- optional masters. optional: true = a company / Tally without them never makes a sync PARTIAL;
+  #      the gap is only recorded in the manifest (optional_missing) and shown in the Data inventory report.
+  cost_centres:
+    kind: collection
+    tally_type: CostCentre
+    optional: true
+    feeds: Data inventory, cost-centre / department analysis, payroll employees (employees are cost centres in Tally)
+    fields: [NAME, GUID, MASTERID, ALTERID, PARENT, CATEGORY, FORPAYROLL, ISEMPLOYEEGROUP, DATEOFJOIN, DESIGNATION]
+  cost_categories:
+    kind: collection
+    tally_type: CostCategory
+    optional: true
+    feeds: Data inventory
+    fields: [NAME, GUID, ALLOCATEREVENUE, ALLOCATENONREVENUE]
+  godowns:
+    kind: collection
+    tally_type: Godown
+    optional: true
+    feeds: Data inventory, UC7 (receipts by location)
+    fields: [NAME, GUID, MASTERID, ALTERID, PARENT, ADDRESS]
+  stock_groups:
+    kind: collection
+    tally_type: StockGroup
+    optional: true
+    feeds: Data inventory, item grouping in MIS
+    fields: [NAME, GUID, MASTERID, ALTERID, PARENT, BASEUNITS, HSNCODE]
+  stock_categories:
+    kind: collection
+    tally_type: StockCategory
+    optional: true
+    feeds: Data inventory
+    fields: [NAME, GUID, PARENT]
+  units:
+    kind: collection
+    tally_type: Unit
+    optional: true
+    feeds: Data inventory, UC7 (quantity units)
+    fields: [NAME, GUID, ORIGINALNAME, ISSIMPLEUNIT, BASEUNITS, ADDITIONALUNITS, CONVERSION]
+  currencies:
+    kind: collection
+    tally_type: Currency
+    optional: true
+    feeds: Data inventory (foreign-currency parties)
+    fields: [NAME, GUID, ORIGINALNAME, EXPANDEDSYMBOL]
+  voucher_types:
+    kind: collection
+    tally_type: VoucherType
+    feeds: All
+    fields: [NAME, GUID, PARENT, ISACTIVE]
+  bills:
+    kind: collection
+    tally_type: Bill
+    period: true
+    feeds: UC1-UC5, UC10, UC11 (bill-wise outstanding incl. opening bills)
+    fields: [NAME, PARENT, BILLDATE, OPENINGBALANCE, CLOSINGBALANCE, BILLCREDITPERIOD, BILLDUEDATE]
+  vouchers:
+    kind: daybook
+    chunk: auto              # date windows sized to the company, checked and resumable; a Tally that ignores windows (seen on
+                             # TallyPrime Educational) is detected on the first window and keeps the one-request method
+    feeds: UC1-UC14
+    fields: [GUID, MASTERID, ALTERID, DATE, VOUCHERTYPENAME, VOUCHERNUMBER, REFERENCE, REFERENCEDATE, PARTYLEDGERNAME, NARRATION, ISCANCELLED, ISOPTIONAL, ISINVOICE, PARTYGSTIN, PLACEOFSUPPLY, ENTEREDBY, ALTEREDBY]
+  orders:
+    kind: order_collection
+    chunk: auto
+    feeds: UC2, UC3, UC8, UC12
+    fields: [GUID, ALTERID, DATE, VOUCHERTYPENAME, VOUCHERNUMBER, PARTYLEDGERNAME]
+  bills_receivable:
+    kind: derived
+    source: vouchers.bill_allocations + ledgers
+    feeds: UC1-UC5, UC10, UC11
+  bills_payable:
+    kind: derived
+    source: vouchers.bill_allocations + ledgers
+    feeds: UC4, UC5
+  trial_balance:
+    kind: derived
+    source: ledgers (period opening/closing)
+    feeds: Data health, UC6
+  stock_summary:
+    kind: derived
+    source: stock_items + inventory_lines
+    feeds: UC14, UC7
+  audit_log:
+    kind: optional
+    feeds: UC4, UC13
+    note: Tally Edit Log is only exported when enabled; otherwise AlterID history is used

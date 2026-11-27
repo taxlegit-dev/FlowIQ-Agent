@@ -1,0 +1,699 @@
+# usecase_requirements.yaml - what each new use case needs, and where it comes from. Read by scripts/data_inventory.py.
+# Edit values only; no code change needed to add a requirement or a check.
+#
+# A requirement ("needs") is checked against the company's stored Tally data or its evidence sources:
+#   type: vouchers        - vouchers of these base types exist            (base: [...])
+#   type: voucher_field   - a voucher column is filled                    (base: [...], column: X)
+#   type: party_gstin     - the party GSTIN is on the voucher or on the party ledger (base: [...])
+#   type: gst_lines       - GST tax lines exist on these vouchers         (base: [...])
+#   type: inventory_lines - item lines (qty / rate) exist on these vouchers (base: [...])
+#   type: inventory_field - an item-line column is filled                 (base: [...], column: x, capability: name in tally_capabilities)
+#   type: capability      - an optional Tally field this company keeps    (capability: name)
+#   type: master_rows     - a master file has rows                        (file: price_lists)
+#   type: ledger_field    - a ledger column is filled for ledgers under a primary group (group: X, column: Y)
+#   type: evidence        - real documents of this evidence type are indexed (evidence: type id); gstr2b also looks in Documents\GST Recon
+#   type: setting         - a value the owner has to tell us once (key: ...)
+# where: tally = Tally supports it (if empty: "not maintained in Tally by this company")
+#        external = it is not in Tally; it comes from a document, a portal file or the owner
+#        tally_or_external = read from Tally when the company keeps it there (BOM, reorder levels, MSME status, budgets);
+#                            otherwise from a document. A document adds to or replaces Tally's rows.
+# A "check" is runnable when all its "requires" are available (ok or partial).
+use_cases:
+  UC6:
+    name: GST ITC reconciliation (purchase register vs GSTR-2B)
+    kpi: ITC mismatch identified / ITC protected or recovered (Rs)
+    needs:
+      purchase_bills:   {label: "Purchase and debit-note bills", where: tally, type: vouchers, base: [Purchase, Debit Note], why: "the ITC you have claimed in your books"}
+      supplier_inv_no:  {label: "Supplier invoice number on purchase bills (Supplier Invoice No.)", where: tally, type: voucher_field, base: [Purchase, Debit Note], column: REFERENCE, why: "GSTR-2B lists the supplier's own invoice number; without it bills can only be matched on amount and date"}
+      supplier_inv_date: {label: "Supplier invoice date on purchase bills", where: tally, type: voucher_field, base: [Purchase, Debit Note], column: REFERENCEDATE, why: "tells apart invoices with the same number and finds bills filed in another month; without it, matching uses GSTIN + number + amount"}
+      supplier_gstin:   {label: "Supplier GSTIN (on the bill or the supplier ledger)", where: tally, type: party_gstin, base: [Purchase, Debit Note], why: "GSTR-2B is organised by supplier GSTIN"}
+      purchase_gst:     {label: "GST amounts (CGST / SGST / IGST) on purchase bills", where: tally, type: gst_lines, base: [Purchase, Debit Note], why: "the tax amounts compared with 2B"}
+      itc_ledgers:      {label: "GST duty head on input tax ledgers", where: tally, type: ledger_field, group: "Duties & Taxes", column: GSTDUTYHEAD, why: "identifies which ledgers are input credit; without it ledger names are used"}
+      gstr2b:           {label: "GSTR-2B file for the month (portal JSON or Excel)", where: external, type: evidence, evidence: gstr2b, why: "the supplier-reported side of the reconciliation; download from GST portal > Returns > GSTR-2B and drop it in Documents\\GST Recon\\<company>\\<YYYY-MM>\\ (or add a Gmail / Drive source)"}
+      blocked_credit:   {label: "How this company marks blocked credit u/s 17(5)", where: external, type: setting, source: rules, key: use_cases.UC6.thresholds.blocked_credit_marker, why: "blocked credit must not be counted as recoverable ITC; tell us the voucher type, ledger or cost centre used (or 'none')"}
+    checks:
+      register_vs_2b:   {label: "Bill-by-bill match: matched / amount mismatch / in books not in 2B / in 2B not in books", requires: [purchase_bills, supplier_inv_no, supplier_gstin, purchase_gst, gstr2b]}
+      period_mismatch:  {label: "Bills reported by the supplier in another month", requires: [purchase_bills, supplier_inv_date, gstr2b]}
+      blocked_credit:   {label: "Blocked credit (17(5)) kept out of recoverable ITC", requires: [purchase_bills, blocked_credit]}
+  UC7:
+    name: PO - GRN - invoice 3-way match
+    kpi: Overbilling prevented (Rs, bills held before payment)
+    needs:
+      purchase_orders:  {label: "Purchase Orders in Tally", where: tally, type: vouchers, base: [Purchase Order], why: "what was ordered: item, quantity, rate"}
+      receipt_notes:    {label: "Receipt Notes (GRN) in Tally", where: tally, type: vouchers, base: [Receipt Note], why: "what was actually received"}
+      purchase_items:   {label: "Item lines (quantity / rate) on purchase bills", where: tally, type: inventory_lines, base: [Purchase], why: "what the supplier billed, item by item"}
+      po_items:         {label: "Item lines (quantity / rate) on Purchase Orders", where: tally, type: inventory_lines, base: [Purchase Order], why: "the agreed rate and quantity"}
+      order_link:       {label: "Order No. linked on purchase bill items", where: tally, type: inventory_field, base: [Purchase], column: order_no, capability: order_no, why: "links each billed item to its PO; without it matching uses supplier + item + date"}
+      grn_link:         {label: "Tracking No. (receipt note) linked on purchase bill items", where: tally, type: inventory_field, base: [Purchase], column: tracking_no, capability: tracking_no, why: "links each billed item to its GRN"}
+      po_grn_docs:      {label: "PO and GRN documents (folder / Gmail / Drive)", where: external, type: evidence, evidence: purchase_orders_grn, why: "fallback when POs / GRNs are not kept in Tally: FlowIQ reads the documents for large bills"}
+      supplier_bills:   {label: "Supplier invoice copies", where: external, type: evidence, evidence: purchase_invoices, why: "proof of what was billed when raising a debit note"}
+    checks:
+      qty_billed_vs_received: {label: "Billed quantity above received quantity (invoice vs GRN)", requires: [receipt_notes, purchase_items]}
+      rate_billed_vs_po: {label: "Billed rate above PO rate (invoice vs PO)", requires: [po_items, purchase_items]}
+      bill_without_grn: {label: "Bills for goods with no receipt note", requires: [receipt_notes, purchase_items]}
+      document_match:   {label: "Document-based match for large bills (FlowIQ reads PO / GRN copies)", requires: [po_grn_docs]}
+  UC8:
+    name: Customer invoice validation (prevent rejection)
+    kpi: Blocked cash released (Rs)
+    needs:
+      sales_invoices:   {label: "Sales invoices", where: tally, type: vouchers, base: [Sales], why: "the invoices to validate"}
+      customer_gstin:   {label: "Customer GSTIN (on the invoice or the customer ledger)", where: tally, type: party_gstin, base: [Sales], why: "a wrong or missing GSTIN is a common reason for rejection and lost ITC for the customer"}
+      place_of_supply:  {label: "Place of supply on sales invoices", where: tally, type: voucher_field, base: [Sales], column: PLACEOFSUPPLY, why: "decides IGST vs CGST+SGST; a wrong one makes the customer reject the invoice"}
+      customer_po_ref:  {label: "Customer PO number on the invoice (Order No. / Reference)", where: tally, type: voucher_field, base: [Sales], column: REFERENCE, capability: order_ref_no, why: "most corporate customers reject an invoice without their PO number"}
+      sales_items:      {label: "Item lines (quantity / rate) on sales invoices", where: tally, type: inventory_lines, base: [Sales], why: "needed for rate and quantity checks"}
+      sales_orders:     {label: "Sales Orders in Tally", where: tally, type: vouchers, base: [Sales Order], why: "the rate and quantity agreed with the customer"}
+      price_lists:      {label: "Price lists (price levels) on stock items", where: tally, type: master_rows, file: price_lists, why: "the standard rate when there is no order"}
+      customer_pos:     {label: "Customer POs / invoicing instructions (folder / Gmail / Drive)", where: external, type: evidence, evidence: customer_pos, why: "the customer's own rate, quantity and PO number"}
+    checks:
+      header_checks:    {label: "Customer GSTIN, credit terms, duplicate invoice", requires: [sales_invoices, customer_gstin]}
+      tax_type:         {label: "Place of supply vs tax charged (IGST vs CGST+SGST)", requires: [sales_invoices, place_of_supply]}
+      po_reference:     {label: "Invoice without the customer's PO number", requires: [sales_invoices, customer_po_ref]}
+      rate_vs_order:    {label: "Invoice rate or quantity differs from the sales order", requires: [sales_items, sales_orders]}
+      rate_vs_price_list: {label: "Invoice rate differs from the price list", requires: [sales_items, price_lists]}
+      rate_vs_customer_po: {label: "Invoice rate differs from the customer's PO (documents)", requires: [sales_items, customer_pos]}
+  # ---- P2P / R2R manufacturing use cases
+  UC10:
+    name: Raw-material price variance
+    kpi: Extra paid over earlier / cheapest rate (Rs)
+    needs:
+      purchase_items:
+        label: Item lines on purchase bills
+        where: tally
+        type: inventory_lines
+        base:
+        - Purchase
+        why: the rate per unit paid
+    checks:
+      price_history:
+        label: Price history
+        requires:
+        - purchase_items
+  UC11:
+    name: BOM-driven material reorder
+    kpi: Shortages caught before the line stops
+    needs:
+      sales_orders:
+        label: Sales Orders
+        where: tally
+        type: vouchers
+        base:
+        - Sales Order
+        why: open demand
+      bom:
+        label: Bill of materials
+        where: tally_or_external
+        type: evidence
+        evidence: bom
+        why: components per finished unit (when not in Tally)
+      reorder_levels:
+        label: Reorder levels and lead times
+        where: tally_or_external
+        type: evidence
+        evidence: reorder_levels
+        why: reorder level, MOQ, lead time
+      purchase_orders:
+        label: Purchase Orders
+        where: tally
+        type: vouchers
+        base:
+        - Purchase Order
+        why: quantity already ordered
+    checks:
+      bom_shortage:
+        label: Bom shortage
+        requires:
+        - sales_orders
+        - bom
+      reorder_level:
+        label: Reorder level
+        requires:
+        - reorder_levels
+  UC12:
+    name: Excess / emergency purchasing
+    kpi: Working capital released / premium avoided (Rs)
+    needs:
+      purchase_items:
+        label: Item lines on purchase bills
+        where: tally
+        type: inventory_lines
+        base:
+        - Purchase
+        why: what was bought
+      consumption:
+        label: Item lines on production / sales
+        where: tally
+        type: inventory_lines
+        base:
+        - Stock Journal
+        - Sales
+        why: how fast it is used
+    checks:
+      excess:
+        label: Excess
+        requires:
+        - purchase_items
+        - consumption
+      emergency:
+        label: Emergency
+        requires:
+        - purchase_items
+  UC13:
+    name: Supplier performance scorecard
+    kpi: Suppliers below the minimum score
+    needs:
+      receipt_notes:
+        label: Receipt Notes
+        where: tally
+        type: vouchers
+        base:
+        - Receipt Note
+        why: delivery date vs PO due date
+      qc:
+        label: QC inward register
+        where: external
+        type: evidence
+        evidence: qc_register
+        why: rejections per receipt
+    checks:
+      delivery:
+        label: Delivery
+        requires:
+        - receipt_notes
+      quality:
+        label: Quality
+        requires:
+        - qc
+  UC14:
+    name: Quality rejection and debit-note tracking
+    kpi: Rejected value recovered (Rs)
+    needs:
+      qc:
+        label: QC inward register
+        where: external
+        type: evidence
+        evidence: qc_register
+        why: quantity rejected per receipt note
+      debit_notes:
+        label: Debit Notes
+        where: tally
+        type: vouchers
+        base:
+        - Debit Note
+        why: what was debited to the supplier
+    checks:
+      rejection_vs_dn:
+        label: Rejection vs dn
+        requires:
+        - qc
+  UC15:
+    name: Job-work material tracking
+    kpi: Material with job workers (Rs)
+    needs:
+      stock_journals:
+        label: Stock journals / transfers
+        where: tally
+        type: vouchers
+        base:
+        - Stock Journal
+        why: material sent to and received from job-worker godowns
+    checks:
+      pending:
+        label: Pending
+        requires:
+        - stock_journals
+      billing:
+        label: Billing
+        requires:
+        - stock_journals
+  UC16:
+    name: Freight and landed-cost check
+    kpi: Freight overcharge stopped (Rs)
+    needs:
+      rate_card:
+        label: Freight rate card
+        where: external
+        type: evidence
+        evidence: freight_rate_card
+        why: agreed rate per route
+      lr_register:
+        label: LR register
+        where: external
+        type: evidence
+        evidence: freight_lr_register
+        why: weight, route and receipt per LR
+    checks:
+      overcharge:
+        label: Overcharge
+        requires:
+        - rate_card
+      no_receipt:
+        label: No receipt
+        requires:
+        - rate_card
+  UC17:
+    name: TDS compliance
+    kpi: TDS short / late (Rs)
+    needs:
+      tds_ledgers:
+        label: TDS payable ledgers
+        where: tally
+        type: vouchers
+        base:
+        - Journal
+        - Payment
+        why: deduction and deposit entries
+      tds_return:
+        label: TDS return summary (24Q / 26Q)
+        where: external
+        type: evidence
+        evidence: tds_return
+        why: what was reported
+      challans:
+        label: Challan register
+        where: external
+        type: evidence
+        evidence: statutory_challans
+        why: deposit dates (optional)
+    checks:
+      deduction:
+        label: Deduction
+        requires:
+        - tds_ledgers
+      deposit:
+        label: Deposit
+        requires:
+        - tds_ledgers
+      return:
+        label: Return
+        requires:
+        - tds_return
+  UC18:
+    name: MSME 45-day payment compliance
+    kpi: MSME dues past the limit (Rs)
+    needs:
+      vendor_master:
+        label: Vendor master with MSME status
+        where: tally_or_external
+        type: evidence
+        evidence: vendor_master
+        why: micro / small category and written agreement
+    checks:
+      msme:
+        label: Msme
+        requires:
+        - vendor_master
+  UC19:
+    name: Vendor payment run proposal
+    kpi: Payment run approved on time
+    needs:
+      payables:
+        label: Supplier bills and payments
+        where: tally
+        type: vouchers
+        base:
+        - Purchase
+        - Payment
+        why: bills due
+    checks:
+      run:
+        label: Run
+        requires:
+        - payables
+  UC20:
+    name: Supplier advances and excess payments
+    kpi: Money with suppliers recovered (Rs)
+    needs:
+      payments:
+        label: Payments
+        where: tally
+        type: vouchers
+        base:
+        - Payment
+        why: advances and payments against bills
+    checks:
+      advances:
+        label: Advances
+        requires:
+        - payments
+  UC21:
+    name: Vendor bank-detail change
+    kpi: Payments protected (Rs)
+    needs:
+      change_log:
+        label: Vendor master change log
+        where: external
+        type: evidence
+        evidence: vendor_change_log
+        why: who changed bank details and whether it was verified
+    checks:
+      bank_change:
+        label: Bank change
+        requires:
+        - change_log
+  UC22:
+    name: Duplicate / suspicious suppliers
+    kpi: Suppliers verified
+    needs:
+      employees:
+        label: Employee list
+        where: external
+        type: evidence
+        evidence: employee_master
+        why: to spot supplier-employee links
+    checks:
+      employee_link:
+        label: Employee link
+        requires:
+        - employees
+  UC23:
+    name: Purchase policy compliance
+    kpi: Purchases outside the approval policy (Rs)
+    needs:
+      purchase_bills:
+        label: Purchase bills
+        where: tally
+        type: vouchers
+        base:
+        - Purchase
+        why: what was bought, from whom, when
+      approval_limit:
+        label: Purchase approval limit
+        where: external
+        type: setting
+        source: rules
+        key: use_cases.UC23.thresholds.approval_limit_rs
+        why: the company's own limit; blank = Missing
+    checks:
+      split:
+        label: Split
+        requires:
+        - purchase_bills
+        - approval_limit
+      no_po:
+        label: No po
+        requires:
+        - purchase_bills
+  UC24:
+    name: Supplier statement reconciliation
+    kpi: Supplier balances agreed
+    needs:
+      statements:
+        label: Supplier statements of account
+        where: external
+        type: evidence
+        evidence: party_statements
+        why: the supplier's view of the balance
+    checks:
+      statement:
+        label: Statement
+        requires:
+        - statements
+  UC25:
+    name: Capex vs revenue classification
+    kpi: Misclassified amounts corrected (Rs)
+    needs:
+      far:
+        label: Fixed asset register
+        where: external
+        type: evidence
+        evidence: fixed_asset_register
+        why: what was capitalised (optional)
+    checks:
+      screen:
+        label: Screen
+        requires: []
+  UC26:
+    name: Month-end close tracker
+    kpi: Close on time
+    needs:
+      checklist:
+        label: Close checklist
+        where: external
+        type: evidence
+        evidence: close_checklist
+        why: tasks, owners, due dates
+    checks:
+      close:
+        label: Close
+        requires:
+        - checklist
+  UC27:
+    name: Bank reconciliation
+    kpi: Unreconciled items cleared (Rs)
+    needs:
+      bank_statement:
+        label: Bank statement
+        where: external
+        type: evidence
+        evidence: bank_records
+        why: what the bank recorded
+    checks:
+      reco:
+        label: Reco
+        requires:
+        - bank_statement
+  UC28:
+    name: Production cost and yield variance
+    kpi: Variance identified (Rs)
+    needs:
+      production:
+        label: Production stock journals
+        where: tally
+        type: vouchers
+        base:
+        - Stock Journal
+        why: issues and output per batch
+      bom:
+        label: Bill of materials with standard rates
+        where: tally_or_external
+        type: evidence
+        evidence: bom
+        why: standard consumption
+    checks:
+      variance:
+        label: Variance
+        requires:
+        - production
+        - bom
+  UC29:
+    name: WIP valuation
+    kpi: WIP correctly valued (Rs)
+    needs:
+      wip_register:
+        label: WIP / shop-floor register
+        where: external
+        type: evidence
+        evidence: wip_register
+        why: batches in process
+      bom:
+        label: Bill of materials (conversion cost)
+        where: tally_or_external
+        type: evidence
+        evidence: bom
+        why: conversion per unit
+    checks:
+      wip:
+        label: Wip
+        requires:
+        - wip_register
+  UC30:
+    name: Inventory valuation and NRV
+    kpi: Write-down identified (Rs)
+    needs:
+      nrv:
+        label: NRV list
+        where: external
+        type: evidence
+        evidence: nrv_list
+        why: realisable price for slow / obsolete items (optional - latest sale rate otherwise)
+    checks:
+      nrv:
+        label: Nrv
+        requires: []
+  UC31:
+    name: Physical vs book stock
+    kpi: Count differences explained (Rs)
+    needs:
+      count:
+        label: Physical stock count sheet
+        where: external
+        type: evidence
+        evidence: physical_count
+        why: what was counted
+    checks:
+      count:
+        label: Count
+        requires:
+        - count
+  UC32:
+    name: Overhead absorption
+    kpi: Under-absorption identified (Rs)
+    needs:
+      production:
+        label: Production stock journals
+        where: tally
+        type: vouchers
+        base:
+        - Stock Journal
+        why: conversion absorbed
+      machine_hours:
+        label: Machine-hours register
+        where: external
+        type: evidence
+        evidence: machine_hours
+        why: activity driver (optional)
+    checks:
+      absorption:
+        label: Absorption
+        requires:
+        - production
+  UC33:
+    name: Period-end cut-off
+    kpi: Cut-off entries proposed (Rs)
+    needs:
+      journals:
+        label: Expense bills and journals
+        where: tally
+        type: vouchers
+        base:
+        - Journal
+        - Purchase
+        why: recurring and annual expenses
+    checks:
+      cutoff:
+        label: Cutoff
+        requires:
+        - journals
+  UC34:
+    name: Fixed asset register and depreciation
+    kpi: Asset / depreciation differences (Rs)
+    needs:
+      far:
+        label: Fixed asset register
+        where: external
+        type: evidence
+        evidence: fixed_asset_register
+        why: assets, WDV, rates, status
+    checks:
+      far:
+        label: Far
+        requires:
+        - far
+  UC36:
+    name: Suspense and clearing accounts
+    kpi: Suspense cleared (Rs)
+    needs:
+      journals:
+        label: Vouchers on suspense ledgers
+        where: tally
+        type: vouchers
+        base:
+        - Journal
+        - Receipt
+        - Payment
+        why: items parked in suspense
+    checks:
+      suspense:
+        label: Suspense
+        requires:
+        - journals
+  UC37:
+    name: Journal and ledger review
+    kpi: Risky journals reviewed
+    needs:
+      journals:
+        label: Journals
+        where: tally
+        type: vouchers
+        base:
+        - Journal
+        why: manual entries
+    checks:
+      journals:
+        label: Journals
+        requires:
+        - journals
+  UC38:
+    name: GST output three-way reconciliation
+    kpi: Return differences corrected (Rs)
+    needs:
+      gstr1:
+        label: GSTR-1 summary as filed
+        where: external
+        type: evidence
+        evidence: gstr1_summary
+        why: outward supplies reported
+      gstr3b:
+        label: GSTR-3B summary as filed
+        where: external
+        type: evidence
+        evidence: gstr3b_summary
+        why: tax paid and credit claimed
+    checks:
+      books_vs_gstr1:
+        label: Books vs gstr1
+        requires:
+        - gstr1
+      gstr1_vs_3b:
+        label: Gstr1 vs 3b
+        requires:
+        - gstr1
+        - gstr3b
+  UC39:
+    name: Payroll and statutory dues
+    kpi: Payroll / PF / ESI differences (Rs)
+    needs:
+      payroll:
+        label: Payroll register
+        where: external
+        type: evidence
+        evidence: payroll_register
+        why: gross pay per employee and month
+    checks:
+      payroll:
+        label: Payroll
+        requires:
+        - payroll
+      dues:
+        label: Dues
+        requires: []
+  UC40:
+    name: Budget vs actual
+    kpi: Overruns explained (Rs)
+    needs:
+      budget:
+        label: Budget
+        where: tally_or_external
+        type: evidence
+        evidence: budget
+        why: budget per ledger and month (when not in Tally)
+    checks:
+      budget:
+        label: Budget
+        requires:
+        - budget
+  UC41:
+    name: Cash flow and working-capital forecast
+    kpi: Weeks with a shortfall
+    needs:
+      bills:
+        label: Bills receivable / payable
+        where: tally
+        type: vouchers
+        base:
+        - Sales
+        - Purchase
+        why: due dates
+    checks:
+      forecast:
+        label: Forecast
+        requires:
+        - bills
+  UC42:
+    name: Audit and tax-audit preparation
+    kpi: Audit points open
+    needs: {}
+    checks:
+      pack:
+        label: Pack
+        requires: []

@@ -1,0 +1,223 @@
+# usecase_catalogue.yaml - the finance-intelligence use-case catalogue (definitions only).
+#
+# What this file is: the definition of further order-to-cash (O2C) and procure-to-pay (P2P) checks that can run on
+# Tally data - the data each needs, the detection logic, who signs off, and what it produces. Nothing here runs.
+# A use case becomes runnable only when a plug-in file exists for it in scripts/usecases/ (docs/ADD_USE_CASE.md) and
+# you approve it; until then its status stays "not_yet_runnable". The thresholds each one would use are on the
+# rules sheet (config/rules.yaml > planned_use_cases) and are ASSUMPTIONS until the company confirms them.
+#
+# related: the running use case that already covers part of it (if any).
+version: 1
+
+human_checkpoints:
+  H1: Set thresholds (approval limits, materiality, overdue days, concentration limits)
+  H2: Confirm masters (credit terms, credit limits, contacts)
+  H3: Review each high-priority exception - true issue / explained / false positive
+  H4: Approve every outgoing message
+  H5: Decide commercial actions - credit hold, credit note, write-off, provision, vendor block, recovery
+  H6: Correct Tally (bill-wise allocation, ledgers) - accountant only
+  H7: Record outcomes (paid, resolved, recovered)
+
+confidence_labels:          # every figure a use case reports carries one of these
+  - Verified (Tally)
+  - Verified (document)
+  - Counterparty claim
+  - Assumption
+  - Inference (to be confirmed)
+
+global_rules:
+  - Tally is read-only. Nothing is sent, posted or changed without approval.
+  - Before any rule runs, the stored data must tie to the trial balance (data health check).
+  - Overdue is "estimated" unless agreed terms come from Tally or the contact / terms master; bill-wise status is "unverified" when receipts are On Account.
+  - A threshold not confirmed by the company is labelled an assumption.
+
+use_cases:
+  P2P-03:
+    name: Duplicate supplier invoice
+    status: not_yet_runnable
+    related: UC4 (duplicate bills)
+    tally_data: Purchase and expense vouchers - date, voucher no, supplier invoice no (reference), party, amount, GSTIN
+    other_data: none
+    logic: Exact = same party + same normalised supplier invoice no (spaces, / - , leading zeros and FY prefixes removed). Fuzzy = same party (or same GSTIN under two ledgers) + amount within duplicate_amount_tolerance_pct + within duplicate_window_days. Reversals that net to zero are excluded.
+    checkpoints: [H3, H5]
+    output: Duplicate pairs with amount at risk
+  P2P-11:
+    name: Approval-limit split (split bills / POs)
+    status: not_yet_runnable
+    related: none
+    tally_data: Purchase vouchers - party, date, amount
+    other_data: The company's approval limit (rules sheet)
+    logic: Same supplier, two or more bills each below approval_limit_rs within split_window_days, together above approval_limit_rs. Each cluster counted once (the first bill anchors it).
+    checkpoints: [H1, H3]
+    output: Clusters and the amount that bypassed approval
+  P2P-16:
+    name: Duplicate / suspicious suppliers
+    status: not_yet_runnable
+    related: none
+    tally_data: Ledger master for suppliers (and customers for collisions) - name, GSTIN, PAN (GSTIN characters 3-12), address, mobile, email, registration type, first / last transaction
+    other_data: Bank and PAN documents (not in Tally)
+    logic: No GSTIN and no address; same GSTIN / PAN / phone / email / address across ledgers; supplier GSTIN equal to a customer GSTIN; near-identical names; short-lived suppliers.
+    checkpoints: [H3, H5]
+    output: Supplier risk list with reason codes
+  P2P-26:
+    name: Unusual payment patterns
+    status: not_yet_runnable
+    related: none
+    tally_data: Payment vouchers (bank and cash) - date, payee, amount, mode, narration
+    other_data: Holiday list (optional)
+    logic: Round amounts (multiples of round_amount_rs); entries on Sundays / holidays; cash above cash_payee_day_limit_rs to one payee in a day (s.40A(3)); repeated cash payments just under that limit; cash receipts at or above cash_receipt_limit_rs (s.269ST); amount above payee_median_multiple x the payee's median.
+    checkpoints: [H3]
+    output: Exception register lines (tax items kept separate from control items)
+  O2C-01:
+    name: Overdue receivables and DSO
+    status: not_yet_runnable
+    related: UC1 (runs)
+    tally_data: Bills outstanding, customer ledger balances, monthly sales
+    other_data: Agreed terms per customer (terms master)
+    logic: Due date = bill date + agreed terms (fallback Tally credit days, labelled estimated). DSO = closing receivables / last-90-day sales x 90, monthly trend. Customers whose bill-wise total differs from the ledger are flagged.
+    checkpoints: [H2, H6]
+    output: Overdue register and DSO trend
+  O2C-02:
+    name: Collection prioritisation
+    status: not_yet_runnable
+    related: UC1 (partly)
+    tally_data: Overdue bills, receipts, credit notes
+    other_data: Dispute / promise evidence (mail, documents), contact master
+    logic: Each overdue invoice in one bucket - verified collectible / potential (allocation unverified) / disputed / promised / do-not-contact; ranked by amount x age x confidence.
+    checkpoints: [H3, H4]
+    output: Amount immediately collectible vs potential vs disputed
+  O2C-15:
+    name: Dispute-to-cash
+    status: not_yet_runnable
+    related: UC1 (dispute routing)
+    tally_data: Disputed invoices - amounts, ages, later credit notes / receipts
+    other_data: Dispute register (owner, reason, opened date, next step)
+    logic: Every dispute needs an owner and a next-action date; escalate when no update in dispute_stale_days or age above dispute_escalate_days; close when a receipt or credit note is posted.
+    checkpoints: [H5, H7]
+    output: Disputed amount by age and owner
+  O2C-24:
+    name: Collections effectiveness
+    status: not_yet_runnable
+    related: UC1 (reminder log)
+    tally_data: Receipts by customer and date
+    other_data: Reminder and action logs
+    logic: Share of overdue amount contacted in the week; days from reminder to receipt; amount recovered per owner; cases with no follow-up in followup_gap_days.
+    checkpoints: [H7]
+    output: Recovery by owner
+  O2C-25:
+    name: Receivables investigation
+    status: not_yet_runnable
+    related: none
+    tally_data: For the top overdue invoices - ledger history, On Account receipts, credit notes, later sales
+    other_data: Mail and documents (delivery proofs, remittance advices)
+    logic: For the top investigate_top_n invoices by amount - paid but unallocated / disputed / short-paid / documents missing / genuinely unpaid; one reason each with evidence and a confidence label.
+    checkpoints: [H3, H4, H5]
+    output: Reason per invoice and next action
+  P2P-04:
+    name: Duplicate payment
+    status: not_yet_runnable
+    related: UC4 (duplicate payments)
+    tally_data: Payment vouchers with bill references, supplier ledgers
+    other_data: Bank statement (optional)
+    logic: Same supplier + same amount within duplicate_window_days; same bill reference paid twice; payments above the billed total (see P2P-08).
+    checkpoints: [H3, H5]
+    output: Amount paid twice
+  P2P-13:
+    name: Late-payment cost (interest, penalties, late fees)
+    status: not_yet_runnable
+    related: UC5 (penalty ledgers)
+    tally_data: Interest / penalty / late-fee ledgers, supplier bills outstanding
+    other_data: Agreed terms per supplier
+    logic: Monthly total of interest, penalties, GST / TDS late fees; supplier bills unpaid beyond agreed terms.
+    checkpoints: [H2]
+    output: Avoidable cost per month
+  P2P-27:
+    name: Payments without supporting documents
+    status: not_yet_runnable
+    related: none
+    tally_data: Payment vouchers - bill reference type (On Account / Advance), narration, ledger
+    other_data: Invoices in the document sources
+    logic: Payments with no bill reference and blank narration; advances not adjusted against a bill within advance_adjust_days; payments to non-party expense ledgers above unsupported_payment_rs; then the document sources are searched for the invoice.
+    checkpoints: [H3]
+    output: Unsupported payments
+  P2P-30:
+    name: P2P investigation
+    status: not_yet_runnable
+    related: none
+    tally_data: Supplier master, invoices, payments, advances for each flagged supplier
+    other_data: Documents
+    logic: For each high-priority P2P exception - supplier profile, timeline, documents found / missing; classified explained / control gap / possible fraud / data error, with a confidence label.
+    checkpoints: [H3, H5]
+    output: Prioritised leakage cases
+  O2C-04:
+    name: Overdue customer + new invoice / dispatch
+    status: not_yet_runnable
+    related: UC3 (runs)
+    tally_data: Sales vouchers (and delivery notes if used), bills outstanding
+    other_data: Agreed terms
+    logic: A sales invoice dated after the customer already had an unpaid invoice more than overdue_dispatch_days past due; the new exposure amount.
+    checkpoints: [H5]
+    output: Exposure added
+  O2C-12:
+    name: Credit-note leakage
+    status: not_yet_runnable
+    related: none
+    tally_data: Credit note vouchers - customer, date, amount, narration, original invoice reference
+    other_data: Credit-note policy and approver
+    logic: Credit notes as a share of customer sales above credit_note_share_pct; single credit notes above credit_note_large_rs; no narration or invoice reference; in the last period_end_days of a period; after full payment; above the original invoice.
+    checkpoints: [H3]
+    output: Margin leakage
+  O2C-13:
+    name: Sales-return anomalies
+    status: not_yet_runnable
+    related: none
+    tally_data: Credit notes / rejections-in with items, sales vouchers
+    other_data: none
+    logic: Returns soon after period end against sales in the last days of the period; return share per customer / month above return_spike_multiple x average; full returns shortly after invoice.
+    checkpoints: [H3]
+    output: Revenue at risk
+  O2C-18:
+    name: Customer concentration
+    status: not_yet_runnable
+    related: none
+    tally_data: Sales and closing receivables by customer
+    other_data: none
+    logic: Top-1 and top-5 share of sales and receivables; flag top-1 receivables above top1_share_pct or top-5 above top5_share_pct.
+    checkpoints: [H1]
+    output: Exposure view in the MIS
+  O2C-21:
+    name: Bad-debt early warning
+    status: not_yet_runnable
+    related: UC1 (ageing)
+    tally_data: Daily ageing snapshots, receipts history
+    other_data: Disputes
+    logic: Score per customer - overdue rising three snapshots in a row; no receipt in no_receipt_days; more than half the balance over 90 days; open dispute; worsening days-to-pay. Score at or above warning_score = warning.
+    checkpoints: [H5]
+    output: Watch-list with amount at risk
+  O2C-23:
+    name: Duplicate / incorrect customer credits
+    status: not_yet_runnable
+    related: none
+    tally_data: Credit notes, receipts, journals and refunds on customer ledgers
+    other_data: none
+    logic: Same customer + same amount credit within duplicate_window_days; same reference used twice; refund paid while a credit balance remains; credit posted to the wrong customer.
+    checkpoints: [H3, H6]
+    output: Revenue leakage
+  P2P-08:
+    name: Payment above invoice
+    status: not_yet_runnable
+    related: none
+    tally_data: Supplier closing balances, bill-wise payments vs bills
+    other_data: Advance agreements (if any)
+    logic: Suppliers with a debit balance not booked as an advance; a payment against a bill above the bill value; On Account payments above open bills.
+    checkpoints: [H3, H5]
+    output: Amount paid in excess
+  P2P-18:
+    name: Supplier concentration
+    status: not_yet_runnable
+    related: none
+    tally_data: Purchases by supplier and expense category
+    other_data: none
+    logic: Top-1 / top-5 supplier share overall and per category; categories with a single supplier.
+    checkpoints: [H1]
+    output: Supply-risk view in the MIS

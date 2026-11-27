@@ -1,0 +1,796 @@
+# =====================================================================================
+# rules.yaml - THE RULEBOOK. Single source of truth for every threshold the engine uses.
+# HOW TO EDIT SAFELY
+#   * Change numbers only; keep keys, indentation (2 spaces) and structure.
+#   * Amounts are in rupees (no commas). Percentages are plain numbers (5 = 5%).
+#   * Change values through the rules sheet (RULES_INPUT.xlsx): FlowIQ checks every value and shows old -> new before saving.
+#   * Per-company changes: python scripts/rules_sheet.py export|apply --company <id>  (writes config/companies/<id>/rules.yaml)
+#   * Per-company changes go under per_company_overrides (same keys as the base block).
+#   * Values marked [client] are defaults until the company's management confirms them (RULES_INPUT.xlsx).
+# =====================================================================================
+version: 1
+global:
+  currency: INR
+  fy_start_month: 4
+  materiality_floor: 10000          # findings below this Rs value are suppressed (counted, not shown)
+  rounding: 0
+  # The date ageing is measured at is set per company in config/companies.yaml > as_of (latest_voucher | today | YYYY-MM-DD).
+  overdue_definition: bill_date_plus_credit_period   # the bill's credit period in Tally, else the party ledger's Default Credit Period in Tally (as Tally does)
+  # Optional, set ONLY by the user in the rules sheet, for bills with no credit period on the bill AND none on the party ledger. Blank = those bills show "Missing: credit terms not in Tally" and are skipped.
+  # Filled = that value is used for those bills and labelled "credit days from your rules sheet".
+  fallback_credit_days_customers:       # blank by default - never assumed
+  fallback_credit_days_suppliers:       # blank by default - never assumed
+  description: Settings that apply to every use case.
+  rationale: Materiality of Rs 10k keeps the queue to items a finance controller would act on.
+severity_model:
+  description: Severity = the higher of the amount band and the risk-type floor.
+  rationale: Fraud/control risks deserve attention even when the amount is small.
+  bands:                             # Rs amount at stake
+    critical: 2500000
+    high: 500000
+    medium: 100000
+    low: 0
+  risk_type_floor:
+    fraud_risk: high
+    control_violation: medium
+    leakage: low
+    working_capital: low
+  colours: {critical: "#B42318", high: "#E8590C", medium: "#C79A00", low: "#2F6FDE"}
+escalation_ladder:
+  description: Who is told, by role, as severity and action age grow.
+  rationale: Keeps routine items with accounts, pulls senior people in only when needed.
+  levels:
+    - {severity: low,      notify: accounts_executive, escalate_after_days: 14, escalate_to: finance_manager}
+    - {severity: medium,   notify: finance_manager,    escalate_after_days: 7,  escalate_to: finance_head}
+    - {severity: high,     notify: finance_head,       escalate_after_days: 3,  escalate_to: cfo_director}
+    - {severity: critical, notify: cfo_director,       escalate_after_days: 1,  escalate_to: managing_director}
+cfo_mis:
+  target_dso:                        # optional, set only by the user in the rules sheet; blank = DSO shown without a target
+outcome_mapping:
+  description: Each use case feeds exactly one of the four Rs outcome metrics.
+  rationale: Precedence prevents counting the same rupee twice (e.g. an overdue invoice that is also a credit breach).
+  metrics: [cash_released, cost_saved, margin_protected, risk_prevented]
+  use_case_metric:
+    UC1: cash_released
+    UC2: risk_prevented
+    UC3: risk_prevented
+    UC4: cost_saved
+    UC5: cash_released
+    UC6: cost_saved          # GST input credit protected
+    UC7: cost_saved          # overbilling stopped before payment
+    UC8: cash_released       # invoices the customer would reject, corrected before chasing
+    UC9: cost_saved         # Amazon marketplace: money recovered from Amazon / books corrected
+    UC10: cost_saved
+    UC11: risk_prevented
+    UC12: cash_released
+    UC13: risk_prevented
+    UC14: cost_saved
+    UC15: risk_prevented
+    UC16: cost_saved
+    UC17: risk_prevented
+    UC18: risk_prevented
+    UC19: risk_prevented
+    UC20: cash_released
+    UC21: risk_prevented
+    UC22: risk_prevented
+    UC23: risk_prevented
+    UC24: cost_saved
+    UC25: margin_protected
+    UC26: risk_prevented
+    UC27: cash_released
+    UC28: margin_protected
+    UC29: margin_protected
+    UC30: margin_protected
+    UC31: margin_protected
+    UC32: margin_protected
+    UC33: margin_protected
+    UC34: margin_protected
+    UC36: risk_prevented
+    UC37: risk_prevented
+    UC38: risk_prevented
+    UC39: risk_prevented
+    UC40: margin_protected
+    UC41: cash_released
+    UC42: risk_prevented
+    UC47: cost_saved
+    UC48: cost_saved
+    UC49: cost_saved
+    UC50: margin_protected
+    UC51: risk_prevented
+    UC52: risk_prevented
+    UC54: risk_prevented
+  precedence: [UC4, UC1, UC3, UC2, UC5, UC7, UC8, UC6, UC9, UC21, UC20, UC14, UC10, UC12, UC15, UC16, UC17, UC18, UC22, UC23, UC24, UC25, UC27, UC28, UC29, UC30, UC31, UC32, UC33, UC34, UC36, UC37, UC38, UC39, UC40, UC11, UC13, UC19, UC26, UC41, UC42, UC47, UC48, UC49, UC50, UC51, UC52, UC54]  # first wins per party+voucher (new use cases are added at the end)
+  realised_definition: Tally evidence after the action (receipt, debit note, credit note reversal, reduced stock).
+followup:
+  description: >-
+    Follow-up rules. After the first message of an action, FlowIQ drafts the next reminder when no reply has come and
+    Tally shows no result, waits for your one-click approval, and escalates when the last reminder goes unanswered.
+    Wording is in config/message_templates.yaml.
+  rationale: Keeps every open action moving without anyone having to remember to chase it, and keeps a full record.
+  send_mode: approval          # approval = every follow-up waits for one-click approval in the Action Hub (automatic: not yet)
+  skip_days: [Sunday]          # a follow-up never falls due on these days; it moves to the next working day
+  promise_grace_days: 1        # a promised payment date is followed up this many days after it passes
+  paid_reply_wait_days: 3      # after a "paid" reply, days to wait for the receipt to reach Tally before following up
+  groups:
+    customer_payment:
+      name: Customer payment reminders
+      applies_to: [reminder]
+      first_reminder_after_days: 7
+      next_gaps_days: [5, 3]           # gap before each later reminder; smaller numbers = more frequent follow-ups
+      tone_by_reminder: [Firm reminder, Payment date required, Final notice]
+      copy_by_reminder: [sales_owner, finance_head, finance_head]
+      whatsapp_on_reminders: [1, 3]    # these reminders also go on WhatsApp (single approved template)
+      escalate_after_days: 3
+      escalate_to: finance_head
+      escalation_action: Call the customer and put further dispatches on hold until a payment date is agreed
+    supplier_request:
+      name: Requests to suppliers
+      applies_to: [refund_request, gst_vendor_followup, debit_note_request, delivery_followup, grn_unbilled, advance_followup,
+                   freight_query, statement_reconciliation, vendor_confirmation]
+      first_reminder_after_days: 7
+      next_gaps_days: [5, 3]
+      tone_by_reminder: [Reminder, Firm reminder, Final reminder]
+      copy_by_reminder: [accounts_payable, finance_head, finance_head]
+      whatsapp_on_reminders: []
+      escalate_after_days: 3
+      escalate_to: finance_head
+      escalation_action: Hold the next payment to the supplier and call their accounts team
+    internal_decision:
+      name: Decisions asked of managers
+      applies_to: [dispatch_hold, credit_alert, payment_hold, msme_dues, vendor_kyc, approval_exception, price_review,
+                   procurement_exception, payment_run_approval, inventory_provision, journal_review, variance_commentary,
+                   supplier_review, reorder_proposal, cash_forecast_review, audit_pack, close_reminder, penalty_flag,
+                   route_dispute, margin_review, production_variance_review, costing_review, wip_valuation, pay_schedule, dues_review,
+                   ads_review, gst_registration_review, sku_margin_review]
+      first_reminder_after_days: 2
+      next_gaps_days: [2]
+      tone_by_reminder: [Reminder, Urgent]
+      copy_by_reminder: ["", finance_head]
+      whatsapp_on_reminders: []
+      escalate_after_days: 1
+      escalate_to: finance_head
+      escalation_action: Decision passed to the finance head
+    internal_task:
+      name: Corrections and tasks for the accounts team
+      applies_to: [gst_books_correction, invoice_correction, tds_correction, reclass_journal, bank_reco_item, accrual_journal,
+                   fa_journal, suspense_clearing, physical_stock_adjustment, gst_return_correction, amazon_books, amazon_gst,
+                   amazon_claim, allocation_request, cash_limit_review, internal_correction, payroll_dues, jobwork_reconciliation, a2z_response]
+      first_reminder_after_days: 3
+      next_gaps_days: [3]
+      tone_by_reminder: [Reminder, Urgent]
+      copy_by_reminder: ["", finance_head]
+      whatsapp_on_reminders: []
+      escalate_after_days: 2
+      escalate_to: finance_head
+      escalation_action: Task passed to the finance head to follow up or reassign
+    information_note:
+      name: Information notes (no follow-up)
+      applies_to: [early_payment_note, late_payment_note, credit_lapse_note, grn_process_note]
+      first_reminder_after_days:       # blank = no follow-up; the note is for information only
+      next_gaps_days: []
+      tone_by_reminder: []
+      copy_by_reminder: []
+      whatsapp_on_reminders: []
+      escalate_after_days:
+      escalate_to: ""
+      escalation_action: ""
+use_cases:
+  UC1:
+    name: Receivables cash release and DSO
+    enabled: true
+    description: Overdue customer bills, ageing and DSO.
+    rationale: Overdue receivables are usually the largest cash lever in working capital.
+    thresholds:
+      ageing_buckets: [30, 60, 90, 180]
+      min_overdue_days: 0                              # suggested default: any bill past its due date; raise it for a grace period
+    severity_rules: amount band; 180+ days at least high
+    detection_logic_notes: Bill-wise receivables from Tally bill allocations; due = bill date + credit period from Tally. Overdue is capped at the ledger balance (unallocated receipts never inflate it); expected impact = that verified overdue (no assumed recovery %). Bills without terms are Missing (skipped) unless you set customer credit days in the rules sheet. Debtors with a balance but no bill-wise details are listed as Missing. Customers who are also suppliers show the net position. DSO uses sales net of credit notes.
+    recommended_actions: [Investigate unapplied receipts, Send tiered reminder, Request dated commitment]
+    evidence_required: [Invoice (Tally), POD, Customer correspondence]
+    owner_role: accounts_receivable
+    sla_days: 7
+  UC2:
+    name: Credit-limit breach
+    enabled: true
+    description: Customer exposure versus credit limit set in Tally.
+    rationale: Exposure above limit without approval is uncontrolled credit risk.
+    thresholds: {warn_pct: 80, high_pct: 100, critical_pct: 120, flag_no_limit_above: 500000,
+                 exclude_parties_regex: }        # optional: marketplace / government / group accounts to leave out (e.g. Amazon|Flipkart)
+    severity_rules: the higher of the utilisation band and the amount band; customers with no limit below flag_no_limit_above are listed as Missing
+    detection_logic_notes: Utilisation = (outstanding + open sales orders not yet invoiced) / CREDITLIMIT. Over the limit - at stake = the excess; 80-99% used - at stake = headroom left. No benefit is claimed (impact not estimated).
+    recommended_actions: [Confirm limit with sales head, Hold new orders pending approval]
+    evidence_required: [Credit limit approval]
+    owner_role: credit_controller
+    sla_days: 3
+  UC3:
+    name: Overdue receivables plus new dispatch
+    enabled: true
+    description: New sales invoice or delivery to a customer already overdue.
+    rationale: Shipping more to a slow payer increases bad-debt exposure.
+    thresholds: {medium_overdue_days: 60, high_overdue_days: 90,
+                 min_overdue_amount: 25000,      # suggested default: overdue below this on the dispatch date does not trigger a hold
+                 lookback_days: 30}              # suggested default: dispatches in the last N days = hold; older ones = credit-control lapse
+    severity_rules: the higher of the overdue-days band (high at 90+) and the amount band; older dispatches (lapse) at most medium
+    detection_logic_notes: Sales invoices and delivery notes, checked against what was overdue ON THE DISPATCH DATE (rebuilt from bill allocations, so bills paid since still count). Open sales orders are shown as the next dispatches to hold. Impact not estimated.
+    recommended_actions: [Dispatch hold recommendation, Exception approval by finance head]
+    evidence_required: [Dispatch approval]
+    owner_role: finance_head
+    sla_days: 2
+  UC4:
+    name: Duplicate invoice and payment
+    enabled: true
+    description: Same supplier bill booked twice, or the same payment made twice.
+    rationale: Duplicates are direct cash leakage.
+    thresholds: {invoice_amount_window_days: 7, ref_similarity_pct: 90, amount_tolerance_pct: 0, exact_ref_window_days: 21,   # 0 = exact rupee match; recurring monthly bills (rent) are not duplicates
+                 payment_same_bill_window_days: 60,     # same bill reference paid twice within this many days (always checked)
+                 payment_same_amount_check: true,       # weaker check: same payee + same amount, no bill reference ("Possible duplicate, please verify")
+                 payment_window_days: 3,                # day window for that weaker same-amount check
+                 cash_limit_per_day: 10000}             # s.40A(3): cash paid to one person in a day above this is disallowed
+    severity_rules: amount band, minimum medium; the weaker same-amount payment flag is at most medium
+    detection_logic_notes: Normalised ref = upper case, no spaces/symbols/leading zeros/FY prefix. Exact amounts only. Documents (purchase / sales invoices, debit / credit notes; journals on exact ref + amount) - exact ref, fuzzy ref, or same amount in window; a fixed amount billed 3+ times is recurring, not a duplicate. The same supplier invoice under two ledgers is flagged; ledgers sharing a GSTIN are listed. Payments - same UTR; same bill paid twice ONLY if total paid exceeds the bill (advance + balance is not a duplicate); same payee and amount with no bill reference, grouped into one finding per run. Cash to one party above the s.40A(3) limit in a day = one finding per party and day. Impact is counted only when the books prove an excess.
+    recommended_actions: [Confirm with vendor statement, Request credit/refund, Hold next payment]
+    evidence_required: [Vendor statement, Both invoices]
+    owner_role: accounts_payable
+    sla_days: 5
+  UC5:
+    name: Early vendor payment and DPO
+    enabled: true
+    description: Payments made well before the due date (fact only), and interest / penalties / late fees booked.
+    rationale: Payments made well before the due date can be a cash-management point for the owner to review.
+    # early_days is an ASSUMPTION (global default 10 days) until the company confirms or sets its own value in the rules sheet.
+    thresholds: {early_days: 10, early_days_is_default: true,
+                 late_days: 7,         # suggested default: paid more than this many days after the due date = paid late
+                 early_exclude_parties_regex: ,   # utilities / government / statutory payees paid on demand (FlowIQ proposes them from your ledger names)
+                 msme_suppliers: ,     # suppliers registered as micro / small (Udyam), if Tally does not hold it - for the s.43B(h) 45-day rule
+                 penalty_ledgers: }   # chosen by FlowIQ from the company's own Tally ledger names (blank = not reviewed yet: the penalties check shows Missing)
+    severity_rules: amount band on the amount paid early (not a loss or saving; no discount or rupee benefit is calculated)
+    detection_logic_notes: Fact only - "Paid X days before / after the due date" from bill allocations (payment date vs bill date + Tally credit period). Advances, milestone / balance payments and capital purchases paid as agreed are not flagged. Early-payment severity is at most medium. MSME dues past 45 days (s.43B(h)) when MSME status is known. Penalties split into statutory and supplier items. Bills with no credit period in Tally are skipped and reported as Missing. No cost of funds, no discount %, no rupee benefit.
+    recommended_actions: [Align payment run to due dates, Negotiate early-payment discount]
+    evidence_required: [Vendor terms]
+    owner_role: accounts_payable
+    sla_days: 14
+  # ---- Plug-in use cases (scripts/usecases/uc*.py). Data each check needs: config/usecase_requirements.yaml.
+  UC6:
+    name: GST input credit (purchase register vs GSTR-2B)
+    enabled: true
+    description: Every purchase bill in Tally matched with the supplier-reported GSTR-2B, bill by bill, month by month.
+    rationale: Input credit claimed in the books but not in 2B is at risk; credit in 2B but not booked is lost.
+    thresholds: {tolerance_rs: 10, date_window_days: 10,
+                 itc_unpaid_days: 180,         # s.16(2) / Rule 37: GST credit on bills unpaid this long must be reversed
+                 priority_high_rs: 50000,      # GST at risk per supplier and month from which a finding is High
+                 priority_medium_rs: 5000,     # ... Medium; below this it is counted, not shown (replaces the global floor for UC6)
+                 blocked_credit_marker: }      # how this company marks blocked credit u/s 17(5): voucher_type=<name>; ledger=<name> (several separated by ;) or none. Blank = Missing (asked at setup)
+    severity_rules: amount band on the GST amount at risk / not claimed
+    detection_logic_notes: Matching by the existing GST engine (scripts/gst2b_recon.py), then across months (a bill booked in one month and reported in another month's 2B is timing, not a gap). Also - GST on bills unpaid > itc_unpaid_days (s.16(2)), the last date to claim unbooked credit (s.16(4)), reverse-charge items listed for review. Supplier-not-filed credit is 'at risk until filed' (impact not estimated). No 2B file for a month = that month is Missing (nothing assumed).
+    recommended_actions: [Ask the supplier to file / amend GSTR-1, Book the missing bill or credit note in Tally]
+    evidence_required: [GSTR-2B file for the month]
+    owner_role: accounts_payable
+    sla_days: 15
+  UC7:
+    name: PO - receipt note - bill 3-way match
+    enabled: true
+    description: Supplier bills checked item by item against the Purchase Order rate and the quantity received on the Receipt Note.
+    rationale: Paying for more than was ordered or received is a direct leak; it is cheapest to stop before payment.
+    thresholds: {rate_tolerance_pct: 1, qty_tolerance: 0, grn_window_days: 30,
+                 grn_coverage_pct: 80}       # suggested default: a missing receipt note is a finding only for suppliers whose bill lines normally have one
+    severity_rules: amount band on the excess billed
+    detection_logic_notes: Links by the Order No. / Tracking No. on the bill line; without them the latest PO / receipt notes of the same supplier and item are used and the finding is marked probable (at most medium, never consumes another bill's receipt note). Checks billed rate vs PO, billed qty vs received, and billed qty vs ordered (cumulative). Debit notes already booked are netted. A missing receipt note is a finding only for suppliers where receipt notes are normal practice (grn_coverage_pct) and for items ever received on one; otherwise one process finding per supplier. No-GRN bills are unverified, not a loss (impact not estimated). Runs only when the company records POs / receipt notes with items.
+    recommended_actions: [Hold the bill, Ask the supplier for a debit note]
+    evidence_required: [Purchase order, Receipt note]
+    owner_role: accounts_payable
+    sla_days: 10
+  UC8:
+    name: Customer invoice validation (rejection risk)
+    enabled: true
+    description: Sales invoices checked for what a customer rejects them for - GSTIN, tax type vs place of supply, rate vs sales order / price list.
+    rationale: A rejected invoice is not paid; catching the error before it is sent or chased releases cash sooner.
+    thresholds: {rate_tolerance_pct: 1, require_customer_po: false}
+    severity_rules: amount band on the invoice value (header errors) or the rate difference
+    detection_logic_notes: Each check runs only when its data is in Tally (data inventory). Customer PO number is checked only when require_customer_po is set to true.
+    recommended_actions: [Correct the invoice or issue a credit note and a fresh invoice]
+    evidence_required: [Customer PO / sales order]
+    owner_role: accountant
+    sla_days: 5
+  UC9:
+    name: Amazon marketplace reconciliation (Tally vs Seller Central)
+    enabled: false                 # switched on per company in config/companies/<company>/rules.yaml (only for companies selling on Amazon)
+    description: Every Amazon order, refund, settlement, payout, fee, TCS / TDS credit, Amazon fee invoice and FBA stock movement checked against Tally.
+    rationale: Marketplace money leaks quietly - unpaid orders, fee overcharges, lost FBA stock, refunds without returns, unclaimed TDS / TCS - and the books drift from Amazon.
+    thresholds: {source_folder: "",   # blank = companies/<company>/evidence/amazon (the Seller Central downloads + supporting records)
+                 fba_godown: "", own_godown: "", bank_ledger: "", home_state: "",   # blank = found in the company's own Tally data
+                 tol_rs: 0.01, fee_tol_rs: 2, tax_tol_rs: 1, unsettled_days: 30, return_days: 45, bank_value_days: 1, min_finding_rs: 1}
+    severity_rules: claims on Amazon high; Tally / GST corrections medium
+    detection_logic_notes: scripts/amazon_recon.py, rules R01-R14 of the company's Tally x Amazon mapping (order completeness and accuracy, GST type, cut-off, refunds, settlement journals, unsettled orders, payouts vs bank, fee audit from the rate card, TCS / GSTR-8, TDS / 26AS, ITC on Amazon invoices, FBA stock, open receivable bills). Timing items are listed, not raised. Ledger and godown names default to the mapping document and can be set in thresholds.
+    recommended_actions: [Raise a case with Amazon Seller Support, Correct the entry in Tally, Correct GST / GSTR-1]
+    evidence_required: [Amazon Seller Central reports, Bank statement, GSTR-8, 26AS, GSTR-2B]
+    owner_role: accountant
+    sla_days: 7
+  # ---- P2P / R2R manufacturing use cases (plug-ins UC10-UC42; UC35 intercompany not built - companies never mix). Off for every company; switched on per company in config/companies/<company>/rules.yaml
+  UC10:
+    name: Raw-material price variance
+    enabled: false
+    description: "Item purchase rates compared with the item's own history and with other suppliers."
+    rationale: "A price increase or a dearer second source is a direct margin leak; it is easiest to stop at the next order."
+    thresholds: {price_increase_pct: 5, supplier_spread_pct: 5, compare_window_days: 90}
+    severity_rules: "amount band on the extra paid"
+    detection_logic_notes: "Latest rate run vs earlier weighted-average rate per item and supplier; same item from two suppliers in the window. Facts only: extra paid = rate difference x quantity at the new rate."
+    recommended_actions: [Price-review note to purchase head, Benchmark / re-negotiate]
+    evidence_required: [Purchase bills (Tally), Supplier quotation]
+    owner_role: purchase_head
+    sla_days: 14
+  UC11:
+    name: BOM-driven material reorder
+    enabled: false
+    description: "Open sales orders exploded through the bill of materials against stock, open POs and reorder levels."
+    rationale: "Running out of a component stops the line; ordering in time avoids emergency purchases (UC12)."
+    thresholds: {include_reorder_level: true}
+    severity_rules: "high when a component for open orders is short"
+    detection_logic_notes: "Requirement = (open sales-order qty - finished stock) x BOM qty per component; available = stock + open PO qty; short = requirement + reorder level - available. BOM / reorder levels from Tally when kept, else the company's BOM and reorder-level files."
+    recommended_actions: [Draft reorder list for purchase approval]
+    evidence_required: [Sales orders (Tally), BOM, Reorder levels]
+    owner_role: purchase_head
+    sla_days: 3
+  UC12:
+    name: Excess / emergency purchasing
+    enabled: false
+    description: "Purchases that push stock above the planned cover, and unplanned purchases without a PO at a premium."
+    rationale: "Excess stock locks cash; emergency buying costs more."
+    thresholds: {excess_cover_days: 60, emergency_premium_pct: 5}
+    severity_rules: "amount band; working-capital findings at most medium"
+    detection_logic_notes: "Stock cover rebuilt from every stock movement (orders and note-linked bills not counted twice); consumption = outward movement in the previous 90 days. Emergency = no PO / receipt note (or PO dated the same day) and rate above the item's median rate."
+    recommended_actions: [Procurement exception note]
+    evidence_required: [Purchase bills, Stock movements (Tally)]
+    owner_role: purchase_head
+    sla_days: 14
+  UC13:
+    name: Supplier performance scorecard
+    enabled: false
+    description: "Each supplier scored on delivery, quality rejections and price movement."
+    rationale: "A periodic score shows which suppliers cost the plant money through delays and rejections."
+    thresholds: {on_time_grace_days: 2, min_score: 60, months: 6, w_delivery: 40, w_quality: 40, w_price: 20}
+    severity_rules: "medium for suppliers below the minimum score"
+    detection_logic_notes: "Delivery: receipt-note date vs the PO line due date (Tally). Quality: rejections from the QC inward register. Price: rate change on the supplier's items. Suppliers below min_score get a finding; the full scorecard goes to the MIS."
+    recommended_actions: [Supplier review meeting, Develop alternate source]
+    evidence_required: [POs / receipt notes (Tally), QC register]
+    owner_role: purchase_head
+    sla_days: 30
+  UC14:
+    name: Quality rejection and debit-note tracking
+    enabled: false
+    description: "Rejections recorded at QC matched with the debit notes in Tally."
+    rationale: "Rejected goods without a debit note are paid for in full."
+    thresholds: {dn_window_days: 60}
+    severity_rules: "amount band on the rejected value not recovered"
+    detection_logic_notes: "QC register rejections (GRN, item, qty) vs debit notes for the same supplier and item within dn_window_days of the receipt note; value at the receipt-note rate plus GST."
+    recommended_actions: [Debit-note request to supplier, Hold payment of the rejected value]
+    evidence_required: [QC inward register, Debit notes (Tally)]
+    owner_role: accounts_payable
+    sla_days: 7
+  UC15:
+    name: Job-work material tracking
+    enabled: false
+    description: "Material sent to job workers (job-worker godowns) matched with returns and job-work bills."
+    rationale: "Material lying with job workers is stock at risk; bills for more than was returned are leakage."
+    thresholds: {turnaround_days: 15, billing_tolerance_pct: 2, job_work_godown_regex: 'job ?work', job_work_ledger_regex: 'job ?work|machining|processing charges'}
+    severity_rules: "amount band"
+    detection_logic_notes: "Transfers to / from godowns matching the job-worker pattern; matched on the challan number in the narration, else first-in first-out. Billed quantity read from the bill narration vs quantity returned that month. Inputs must return within 1 year (CGST s.143)."
+    recommended_actions: [Reconciliation request to job worker]
+    evidence_required: [Stock journals (Tally), Job-work bills]
+    owner_role: production_head
+    sla_days: 7
+  UC16:
+    name: Freight and landed-cost check
+    enabled: false
+    description: "Freight bills checked against the transporter's rate card and the goods actually received."
+    rationale: "Freight overcharges and freight with no consignment are direct leakage."
+    thresholds: {rate_tolerance_pct: 2, grn_window_days: 7, freight_ledger_regex: 'freight|cartage|transport'}
+    severity_rules: "amount band on the excess charged"
+    detection_logic_notes: "Weight / route from the bill narration or the LR register; charge vs max(weight x rate, minimum) from the rate card. A freight bill whose LR has no receipt note and no receipt from that route within the window is flagged."
+    recommended_actions: [Freight query to transporter, Deduct from next payment]
+    evidence_required: [Freight bills (Tally), Freight rate card, LR register]
+    owner_role: accounts_payable
+    sla_days: 10
+  UC17:
+    name: TDS compliance (deduction, deposit, return)
+    enabled: false
+    description: "TDS deducted on every payment that attracts it, deposited on time and reported in the return."
+    rationale: "Short / late TDS means interest, disallowance of the expense and notices."
+    thresholds: {tolerance_rs: 100, deposit_due_day: 7, buyer_turnover_above_10cr: true, lower_deduction_parties: ''}
+    severity_rules: "amount band on the short deduction / deposit; at least medium"
+    detection_logic_notes: "Nature of payment from the expense ledger (rules) and the party's PAN type; thresholds and rates as per the Income-tax Act, 2025 (s.392 / s.393) for amounts on or after 1-Apr-2026 and the 1961 Act before. Liability = credits to TDS ledgers per month; deposit due on the 7th of the next month; return figures from the TDS return summary."
+    recommended_actions: [Deduct / deposit with interest, Correction statement]
+    evidence_required: [Tally vouchers, Challan register, TDS return summary]
+    owner_role: tax_manager
+    sla_days: 7
+  UC18:
+    name: MSME 45-day payment compliance
+    enabled: false
+    description: "Bills of micro / small suppliers paid or outstanding beyond the legal limit."
+    rationale: "Late payment to MSMEs carries interest and the deduction is lost if unpaid at year end."
+    thresholds: {msme_suppliers: ''}
+    severity_rules: "high for unpaid dues past the limit"
+    detection_logic_notes: "MSME status from the vendor master (or the rules-sheet list); limit = agreed days with a written agreement (max 45) else 15 days (MSMED Act s.15). Paid-late and unpaid-past-limit reported separately."
+    recommended_actions: [Pay within the limit, Provide interest]
+    evidence_required: [Vendor master (MSME status), Tally bills and payments]
+    owner_role: accounts_payable
+    sla_days: 3
+  UC19:
+    name: Vendor payment run proposal
+    enabled: false
+    description: "A proposed payment list for the coming days, MSME and statutory first, holds and advances applied."
+    rationale: "One approved list avoids paying held / disputed bills and missing MSME limits."
+    thresholds: {run_window_days: 15, include_overdue: true}
+    severity_rules: "medium"
+    detection_logic_notes: "Bills payable due up to run_window_days after the as-of date (and overdue ones), less advances; bills with an open hold-type finding (duplicate, overbilling, rejection, bank change, KYC) are excluded with the reason. FlowIQ never makes a payment."
+    recommended_actions: [Finance head approves the run]
+    evidence_required: [Bills payable (Tally), Other use cases' findings]
+    owner_role: finance_head
+    sla_days: 2
+  UC20:
+    name: Supplier advances and excess payments
+    enabled: false
+    description: "Advances not adjusted, payments above the bill and supplier ledgers in debit."
+    rationale: "Money with suppliers without a bill is cash out of the business and a recovery risk."
+    thresholds: {advance_adjust_days: 60}
+    severity_rules: "amount band"
+    detection_logic_notes: "Bill-wise supplier balances: Advance / On Account debits older than advance_adjust_days, bills with a debit outstanding, ledgers in debit not explained by these."
+    recommended_actions: [Follow up for bill / refund]
+    evidence_required: [Bills payable (Tally)]
+    owner_role: accounts_payable
+    sla_days: 10
+  UC21:
+    name: Vendor bank-detail change
+    enabled: false
+    description: "Bank-detail changes on supplier masters followed by payments."
+    rationale: "Changing a supplier's bank account just before a payment is the most common payment-diversion fraud."
+    thresholds: {payment_window_days: 30}
+    severity_rules: "critical when not verified and followed by a payment"
+    detection_logic_notes: "Changes from the stored Tally master history (bank fields) and the vendor change log; payments to that supplier within payment_window_days after the change."
+    recommended_actions: [Hold payments, Call-back verification]
+    evidence_required: [Tally master history, Vendor change log]
+    owner_role: finance_head
+    sla_days: 1
+  UC22:
+    name: Duplicate / suspicious suppliers
+    enabled: false
+    description: "Supplier masters with duplicate identities, missing KYC or links to employees / customers."
+    rationale: "Duplicate or fictitious suppliers enable double payments and fraud."
+    thresholds: {}
+    severity_rules: "high; critical for a supplier with no KYC linked to an employee"
+    detection_logic_notes: "Same GSTIN / PAN / mobile / e-mail across supplier ledgers; near-identical names; supplier GSTIN / PAN equal to a customer's; no GSTIN, PAN and address; mobile / e-mail equal to an employee's (employee list)."
+    recommended_actions: [KYC verification, Merge / block ledger]
+    evidence_required: [Ledger masters (Tally), Employee list]
+    owner_role: accounts_payable
+    sla_days: 5
+  UC23:
+    name: Purchase policy compliance
+    enabled: false
+    description: "Bills split under the approval limit, purchases without a PO and POs raised after the bill."
+    rationale: "Approval bypass is the entry point for unauthorised purchases."
+    thresholds: {approval_limit_rs: '', split_window_days: 7, po_practice_pct: 50, no_po_min_rs: 50000}
+    severity_rules: "amount band; control floor medium"
+    detection_logic_notes: "Split = same supplier, bills each below the company's approval limit within the window, together above it, with no PO. No PO = bills without a PO link where most bills carry one. Retrospective = PO for the same supplier and item dated after the bill."
+    recommended_actions: [Approval-exception note]
+    evidence_required: [Purchase bills and POs (Tally), Approval limit]
+    owner_role: finance_head
+    sla_days: 7
+  UC24:
+    name: Supplier statement reconciliation
+    enabled: false
+    description: "Supplier statements of account compared with the supplier ledger."
+    rationale: "Unbooked invoices, unaccepted debit notes and payments in transit explain balance differences and prevent disputes."
+    thresholds: {tolerance_rs: 100}
+    severity_rules: "amount band on the unexplained difference"
+    detection_logic_notes: "Statement lines (date, particulars, debit / credit) vs the supplier's bills, debit notes and payments in Tally; invoice numbers read from the particulars."
+    recommended_actions: [Reconciliation query to supplier]
+    evidence_required: [Supplier statements, Tally ledger]
+    owner_role: accounts_payable
+    sla_days: 10
+  UC25:
+    name: Capex vs revenue classification
+    enabled: false
+    description: "Asset purchases charged to expenses and running expenses charged to fixed assets."
+    rationale: "Wrong classification misstates profit, assets and depreciation."
+    thresholds: {capex_min_rs: 100000, revenue_in_fa_min_rs: 10000}
+    severity_rules: "amount band"
+    detection_logic_notes: "Expense postings of at least capex_min_rs whose narration describes acquiring an asset (not a repair); fixed-asset postings whose narration describes maintenance / AMC / repair / insurance. Reviewed before any reclassification."
+    recommended_actions: [Reclassification journal for approval]
+    evidence_required: [Tally vouchers, Bills]
+    owner_role: accountant
+    sla_days: 7
+  UC26:
+    name: Month-end close tracker
+    enabled: false
+    description: "Close checklist status, with the status of checkable tasks read from the books and the other use cases."
+    rationale: "A visible close board with owners keeps the close on time."
+    thresholds: {}
+    severity_rules: "medium"
+    detection_logic_notes: "Checklist (company's own) plus derived status: bank reconciliation (UC27), accruals / prepaids (UC33), depreciation (UC34), suspense (UC36), statutory deposits (UC17 / UC39), GRN-not-billed (UC7)."
+    recommended_actions: [Close board and reminders to owners]
+    evidence_required: [Close checklist, Other use cases]
+    owner_role: finance_head
+    sla_days: 2
+  UC27:
+    name: Bank reconciliation
+    enabled: false
+    description: "Bank ledger in Tally matched with the bank statement."
+    rationale: "Unrecorded credits / charges, stale cheques and duplicate entries misstate cash."
+    thresholds: {date_window_days: 5, stale_cheque_days: 90}
+    severity_rules: "amount band"
+    detection_logic_notes: "Book and statement entries matched on amount and direction within date_window_days (reference where present). Unmatched book entries (cheques older than stale_cheque_days = stale) and unmatched statement entries reported."
+    recommended_actions: [Book / reverse / follow up per item]
+    evidence_required: [Bank ledger (Tally), Bank statement]
+    owner_role: accountant
+    sla_days: 3
+  UC28:
+    name: Production cost and yield variance
+    enabled: false
+    description: "Material used per production batch vs the BOM; scrap vs norm; price variance vs standard cost."
+    rationale: "Usage above BOM and high scrap are direct margin leaks on every unit made."
+    thresholds: {usage_tolerance_pct: 5, scrap_tolerance_pct: 20}
+    severity_rules: "amount band on the variance value"
+    detection_logic_notes: "Per production voucher (stock journal with finished goods in): actual issue per component vs BOM x quantity produced (usage variance at standard rate), issue rate vs standard (price variance), scrap in vs expected scrap."
+    recommended_actions: [Production head to investigate]
+    evidence_required: [Production journals (Tally), BOM / standard cost]
+    owner_role: production_head
+    sla_days: 7
+  UC29:
+    name: WIP valuation
+    enabled: false
+    description: "Work in progress per the shop-floor register vs the WIP held in the books."
+    rationale: "WIP missing or valued at material only misstates stock and profit."
+    thresholds: {wip_godown_regex: 'wip|shop floor|work in progress'}
+    severity_rules: "amount band"
+    detection_logic_notes: "Book WIP = stock in WIP godowns. Register batches without a material issue in Tally, WIP in books not in the register, and the conversion cost (BOM conversion x % complete) missing from the book value."
+    recommended_actions: [WIP valuation journal (memo) for approval]
+    evidence_required: [Stock journals (Tally), WIP register, BOM]
+    owner_role: accountant
+    sla_days: 5
+  UC30:
+    name: Inventory valuation and NRV
+    enabled: false
+    description: "Stock valued above net realisable value, non-moving and slow-moving stock."
+    rationale: "Stock above NRV must be written down; dead stock ties up cash."
+    thresholds: {non_moving_days: 180, slow_cover_months: 6}
+    severity_rules: "amount band"
+    detection_logic_notes: "Cost = book rate; NRV = latest realisable price (company list) or latest sale rate in Tally. Non-moving = no outward movement in non_moving_days (or since opening). Slow-moving = stock above slow_cover_months of the last 90 days' use."
+    recommended_actions: [Provision proposal for owner decision]
+    evidence_required: [Stock summary (Tally), NRV list]
+    owner_role: finance_head
+    sla_days: 14
+  UC31:
+    name: Physical vs book stock
+    enabled: false
+    description: "The physical count sheet compared with book stock by item and godown."
+    rationale: "Unexplained differences mean loss, theft or wrong entries."
+    thresholds: {}
+    severity_rules: "amount band on the net difference"
+    detection_logic_notes: "Book quantity by godown on the count date from the stock movements; difference valued at the book rate."
+    recommended_actions: [Investigate, Physical-stock adjustment after approval]
+    evidence_required: [Count sheet, Stock movements (Tally)]
+    owner_role: warehouse
+    sla_days: 5
+  UC32:
+    name: Overhead absorption
+    enabled: false
+    description: "Factory overheads incurred vs overheads absorbed into production."
+    rationale: "Under-absorption hides real product cost; persistent under-absorption means the costing rate is wrong."
+    thresholds: {under_absorption_pct: 10, recent_months: 3, overhead_ledger_regex: 'power|fuel|factory rent|wages|consumable|repairs.*plant|stores & spares|job work'}
+    severity_rules: "amount band on the under-absorbed amount"
+    detection_logic_notes: "Absorbed = conversion added in production journals (finished-goods value less material issued). Actual = factory overhead ledgers. Machine hours (register) shown as the activity driver."
+    recommended_actions: [Costing review with production head]
+    evidence_required: [Production journals and overhead ledgers (Tally), Machine hours]
+    owner_role: production_head
+    sla_days: 14
+  UC33:
+    name: "Period-end cut-off - accruals, provisions and prepaids"
+    enabled: false
+    description: "Recurring expenses missing for the period, goods received not billed, and annual payments charged fully to expense."
+    rationale: "Correct cut-off is needed for a true monthly profit."
+    thresholds: {recurring_min_months: 4, prepaid_min_rs: 50000}
+    severity_rules: "amount band"
+    detection_logic_notes: "Recurring = ledger + party booked in at least recurring_min_months of the last 6, with the service month read from the narration; the latest period not covered needs an accrual. GRN-not-billed from receipt notes with no bill. Prepaid = period range in the narration extending beyond the as-of date."
+    recommended_actions: [Proposed journal entries for approval]
+    evidence_required: [Tally vouchers]
+    owner_role: accountant
+    sla_days: 3
+  UC34:
+    name: Fixed asset register and depreciation
+    enabled: false
+    description: "The fixed asset register compared with the books: additions, disposals and depreciation booked."
+    rationale: "Missing additions, unrecorded disposals and depreciation not booked misstate assets and profit."
+    thresholds: {}
+    severity_rules: "amount band"
+    detection_logic_notes: "Expected depreciation to date = WDV x rate x months / 12 per block (additions from the date put to use, disposals to the sale date) vs depreciation booked; register assets not in the books; disposals still in the books."
+    recommended_actions: [Depreciation / disposal journal for approval]
+    evidence_required: [Fixed asset ledgers (Tally), Fixed asset register]
+    owner_role: accountant
+    sla_days: 7
+  UC36:
+    name: Suspense and clearing accounts
+    enabled: false
+    description: "Open items in suspense / clearing ledgers."
+    rationale: "Items parked in suspense hide errors and unrecorded transactions."
+    thresholds: {suspense_age_days: 15, suspense_ledger_regex: 'suspense|clearing|unidentified|to be identified'}
+    severity_rules: "amount band"
+    detection_logic_notes: "Items on ledgers under Suspense A/c (or matching the pattern), netted first-in first-out, older than suspense_age_days."
+    recommended_actions: [Clearing journal for approval]
+    evidence_required: [Tally vouchers]
+    owner_role: accountant
+    sla_days: 5
+  UC37:
+    name: Journal and ledger review
+    enabled: false
+    description: "Manual journals with risk patterns, and ledgers with the wrong balance nature."
+    rationale: "Manual journals are the main route for errors and manipulation."
+    thresholds: {round_amount_rs: 100000, reversal_days: 7}
+    severity_rules: "high for revenue / cash journals"
+    detection_logic_notes: "Journals on Sundays, crediting revenue, touching cash / bank, round amounts, reversed within reversal_days, blank / one-word narration. Expense ledgers with credit balances; income ledgers with debit balances."
+    recommended_actions: [Finance head review]
+    evidence_required: [Tally journals, Trial balance]
+    owner_role: finance_head
+    sla_days: 5
+  UC38:
+    name: GST output three-way reconciliation
+    enabled: false
+    description: "Books vs GSTR-1 vs GSTR-3B: output tax and input credit by month."
+    rationale: "Differences mean tax short-paid (interest) or credit over-claimed."
+    thresholds: {tolerance_rs: 100}
+    severity_rules: "amount band"
+    detection_logic_notes: "Output tax and taxable value in the books per month vs the company's GSTR-1 and GSTR-3B summaries; 3B input credit vs the books. The invoice explaining a GSTR-1 gap is named when one matches exactly."
+    recommended_actions: [Correct in the next return]
+    evidence_required: [Tally, GSTR-1 / GSTR-3B summaries]
+    owner_role: tax_manager
+    sla_days: 10
+  UC39:
+    name: Payroll and statutory dues
+    enabled: false
+    description: "Payroll register vs salary bookings; PF / ESI deducted vs deposited and on time."
+    rationale: "Wrong salary bookings misstate cost; late PF / ESI attracts interest and damages and the employer share is disallowed."
+    thresholds: {tolerance_rs: 100, pf_due_day: 15, esi_due_day: 15}
+    severity_rules: "amount band"
+    detection_logic_notes: "Gross pay per payroll register vs salary / wage ledgers per month; PF / ESI payable credits (liability) vs debits (deposits) and the deposit date vs the due date."
+    recommended_actions: [Correct the booking, Deposit with interest]
+    evidence_required: [Payroll register, Tally]
+    owner_role: finance_head
+    sla_days: 5
+  UC40:
+    name: Budget vs actual
+    enabled: false
+    description: "Actual expenses by ledger and month against the budget."
+    rationale: "Early variance commentary keeps costs under control."
+    thresholds: {budget_tolerance_pct: 10, recent_months: 3}
+    severity_rules: "amount band on the overrun"
+    detection_logic_notes: "Budget (Tally budgets when kept, else the company's budget file) vs ledger movement per month; overruns above the tolerance in the recent months."
+    recommended_actions: [Variance commentary from the owner]
+    evidence_required: [Budget, Tally]
+    owner_role: finance_head
+    sla_days: 10
+  UC41:
+    name: Cash flow and working-capital forecast
+    enabled: false
+    description: "13-week cash forecast from due dates, open orders and recurring / statutory payments."
+    rationale: "Seeing a shortfall weeks ahead allows collections, payment timing or a bank line to be arranged."
+    thresholds: {weeks: 13, min_cash_rs: ''}
+    severity_rules: "medium"
+    detection_logic_notes: "Opening = bank and cash balances (Tally). Inflows: receivables not yet due by due date (overdue shown separately, not assumed). Outflows: payables by due date, recurring expenses (average of the last 3 months), GST / TDS / PF / ESI by due date, loan instalments. Labelled 'Inference (to be confirmed)'."
+    recommended_actions: [Finance head review]
+    evidence_required: [Tally bills, recurring entries, statutory ledgers]
+    owner_role: finance_head
+    sla_days: 7
+  UC42:
+    name: Audit and tax-audit preparation
+    enabled: false
+    description: "A year-to-date audit pack: tax-audit data points from the other use cases and the documents still missing."
+    rationale: "Collecting audit points during the year avoids a year-end scramble and qualifications."
+    thresholds: {}
+    severity_rules: "low"
+    detection_logic_notes: "Cash payments above the limit, MSME dues, TDS defaults, GST differences, depreciation, capital items in expenses, suspense, stock differences, related-party links and statutory dues - from the other use cases - plus the data still missing."
+    recommended_actions: [Year-end pack]
+    evidence_required: [Other use cases]
+    owner_role: finance_head
+    sla_days: 30
+  # ---- Amazon marketplace operations (plug-ins UC47-UC52, UC54): read the weekly Seller Central downloads in
+  # companies/<company>/evidence/amazon_ops (advertising, deals, claims, restock, fulfilment-centre stock) - separate from UC9's files.
+  # Off for every company; switched on per company in config/companies/<company>/rules.yaml (only for companies selling on Amazon).
+  UC47:
+    name: Amazon deals and coupon fees
+    enabled: false
+    description: Every deal and coupon fee Amazon charges, matched to its deal / coupon and priced against the promotion fee terms.
+    rationale: Deal fees are charged even when a deal is suppressed or charged twice, and coupon fees on more redemptions than happened.
+    thresholds: {source_folder: "", tol_rs: 1, min_finding_rs: 100}
+    severity_rules: medium for deal fees, low for coupon fees
+    detection_logic_notes: Deal fee charged (transactions, else the deals report) less refunds vs the fee due (nil if the deal did not run); coupon fees vs redemptions x the fee per redemption.
+    recommended_actions: [Raise a case with Amazon Seller Support for the refund]
+    evidence_required: [Deals report, Coupons performance report, Payments transactions, Promotion fee terms]
+    owner_role: accountant
+    sla_days: 7
+  UC48:
+    name: Amazon advertising spend control
+    enabled: false
+    description: Advertising deductions vs Amazon Ads invoices, spend after a campaign's end date, the month's spend vs the approved budget and campaigns not paying back.
+    rationale: Ad spend is the largest discretionary cost of a marketplace seller and is deducted straight from the payout, so overcharges and overruns go unnoticed.
+    thresholds: {source_folder: "", tol_rs: 1, min_finding_rs: 100, days_to_deduct: 3, ads_gst_pct: 18, acos_factor: 2, min_campaign_spend: 1000}
+    severity_rules: medium for overcharges and budget overruns, low for a campaign above the ACoS limit
+    detection_logic_notes: Deduction within days_to_deduct of each invoice (payments report and this month's transactions) less billing adjustments vs the invoice total; daily spend after the end date in the campaign settings; last complete month spend vs the approved budget; ACoS above acos_factor x the target ACoS with spend of at least min_campaign_spend (not raised once paused / ended).
+    recommended_actions: [Claim the credit from Amazon Ads support, Approve the overrun or cut budgets, Pause or re-target the campaign]
+    evidence_required: [Amazon Ads invoices, Advertised product report, Campaign report, Campaign settings, Approved advertising budget]
+    owner_role: finance_head
+    sla_days: 5
+  UC49:
+    name: Amazon A-to-z claims and chargebacks
+    enabled: false
+    description: A-to-z Guarantee claims and chargebacks - responses due, debits on delivered orders to appeal, and FBA claims wrongly debited to the seller.
+    rationale: An unanswered claim is lost by default, and FBA claims are Amazon's responsibility but are sometimes debited to the seller.
+    thresholds: {source_folder: "", min_finding_rs: 100, respond_within_days: 3}
+    severity_rules: high for a response due, medium for debits to recover
+    detection_logic_notes: Claims report with the seller response, decision, debit and carrier status; reimbursements matched in the transactions by claim ID.
+    recommended_actions: [Respond with the proof of delivery, Appeal the debit, Claim the FBA debit back]
+    evidence_required: [A-to-z and chargeback claims report, Payments transactions]
+    owner_role: accountant
+    sla_days: 3
+  UC50:
+    name: Amazon net margin by SKU
+    enabled: false
+    description: Net margin of each SKU after Amazon fees, returns, cost of goods and advertising over the last complete months.
+    rationale: A SKU can sell well and still lose money once fees, returns and ads are counted.
+    thresholds: {source_folder: "", min_margin_pct: 5, months: 3, gst_on_fees_pct: 18, min_finding_rs: 100}
+    severity_rules: medium for a SKU losing money, low for a margin below the minimum
+    detection_logic_notes: Payments report orders and refunds by SKU (excl GST), fees excl GST, landed cost from the SKU master, ad spend from the advertised product report; storage and account-level fees not allocated.
+    recommended_actions: [Raise the price, Cut the SKU's advertising, Stop selling it on Amazon]
+    evidence_required: [Payments report, SKU master, Advertised product report]
+    owner_role: finance_head
+    sla_days: 7
+  UC51:
+    name: Amazon stock in states without GST registration
+    enabled: false
+    description: FBA stock held in a fulfilment centre in a state where the company has no GST registration / additional place of business.
+    rationale: Amazon can place stock in other states; that is an inter-state stock transfer and a place of business without a registration.
+    thresholds: {source_folder: "", min_finding_rs: 100}
+    severity_rules: high
+    detection_logic_notes: Inventory by fulfilment centre, centre -> state from the fulfilment centre list, states from the company's GST registrations; valued at landed cost.
+    recommended_actions: [Remove the stock back and switch off placement in other states, Register / add the place of business]
+    evidence_required: [Inventory by fulfilment centre, Fulfilment centre list, GST registrations]
+    owner_role: finance_head
+    sla_days: 3
+  UC52:
+    name: Amazon returns provision at month end
+    enabled: false
+    description: Provision at the month end for returns still expected on the month's Amazon sales, checked against Tally.
+    rationale: Sales are booked when shipped; returns still to come must be provided for or the month's profit is overstated.
+    thresholds: {min_finding_rs: 100, tol_pct: 5, provision_ledger_regex: "provision.*return|refund liabilit|expected return"}
+    severity_rules: medium
+    detection_logic_notes: Return rate per SKU from the earlier months' orders; refund liability at the month's average net price less goods expected back (resaleable share x landed cost); the provision ledger in Tally at the period end.
+    recommended_actions: [Pass the provision journal at the month end]
+    evidence_required: [Payments report, SKU master, FBA customer returns, Returns receiving log, Tally]
+    owner_role: accountant
+    sla_days: 5
+  UC54:
+    name: Amazon FBA restock and storage fees
+    enabled: false
+    description: SKUs whose stock at Amazon is below the reorder level (with the stock in the own warehouse), and the monthly FBA storage fee against the rate card.
+    rationale: A stock-out at Amazon loses sales and ranking; replenishment takes days, so the reorder must start before the stock runs out.
+    thresholds: {source_folder: "", lead_time_days: 7, safety_days: 7, ship_cover_days: 30, own_godown: "", tol_rs: 2, min_finding_rs: 100}
+    severity_rules: medium when the stock runs out before a shipment can arrive, low otherwise; low for a storage fee difference
+    detection_logic_notes: (available + inbound) / daily sales from the restock report vs lead_time_days + safety_days; own-warehouse stock from Tally (godown); storage fee charged vs average units x rate card rate + GST.
+    recommended_actions: [Send an FBA shipment, Place a purchase order, Claim the excess storage fee]
+    evidence_required: [FBA restock inventory report, Monthly storage fees report, Payments transactions, Seller fee schedule, Tally stock by godown]
+    owner_role: finance_head
+    sla_days: 2
+# ---- Thresholds for the catalogue use cases (config/usecase_catalogue.yaml). Nothing uses them until that use case has
+# a plug-in. Values from the reference playbook are ASSUMPTIONS until the company confirms them; blank = you set it.
+planned_use_cases:
+  P2P-03: {name: Duplicate supplier invoice, thresholds: {duplicate_amount_tolerance_pct: 1, duplicate_window_days: 30}}
+  P2P-11: {name: Approval-limit split, thresholds: {approval_limit_rs: 200000, split_window_days: 7}}
+  P2P-26: {name: Unusual payment patterns, thresholds: {round_amount_rs: 10000, cash_payee_day_limit_rs: 10000, cash_receipt_limit_rs: 200000, payee_median_multiple: 3}}
+  O2C-15: {name: Dispute-to-cash, thresholds: {dispute_stale_days: 14, dispute_escalate_days: 30}}
+  O2C-24: {name: Collections effectiveness, thresholds: {followup_gap_days: 7}}
+  O2C-25: {name: Receivables investigation, thresholds: {investigate_top_n: }}
+  P2P-04: {name: Duplicate payment, thresholds: {duplicate_window_days: 30}}
+  P2P-27: {name: Payments without supporting documents, thresholds: {advance_adjust_days: 60, unsupported_payment_rs: 50000}}
+  O2C-04: {name: Overdue customer + new invoice, thresholds: {overdue_dispatch_days: 60}}
+  O2C-12: {name: Credit-note leakage, thresholds: {credit_note_share_pct: , credit_note_large_rs: 100000, period_end_days: 5}}
+  O2C-13: {name: Sales-return anomalies, thresholds: {return_spike_multiple: 3}}
+  O2C-18: {name: Customer concentration, thresholds: {top1_share_pct: 25, top5_share_pct: 60}}
+  O2C-21: {name: Bad-debt early warning, thresholds: {no_receipt_days: 60, warning_score: }}
+per_company_overrides: {}   # legacy; use config/companies/<id>/rules.yaml instead

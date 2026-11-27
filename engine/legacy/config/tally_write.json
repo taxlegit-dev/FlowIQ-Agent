@@ -1,0 +1,10 @@
+{
+ "_note": "Tally write-back (Action Hub approvals only). Add a company id to enabled_companies only after the owner says yes (setup Step G asks this per company) or asks in chat. Only allowed_ops can ever be written; nothing is deleted or cancelled.",
+ "enabled_companies": [],
+ "allowed_ops": [
+  "set_credit_limit",
+  "reverse_voucher"
+ ],
+ "max_amount": 50000,
+ "reversal_voucher_type": "Journal"
+}

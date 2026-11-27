@@ -1,0 +1,240 @@
+# message_templates.yaml - the wording FlowIQ uses for follow-ups and escalations, by message group, reminder stage and channel.
+# Edit the text freely: nothing here is fixed in the program. The first message of every action keeps its own wording
+# (config/playbooks.yaml and each use case); these templates are used from the first follow-up onwards.
+#
+# Placeholders filled in automatically:
+#   {party}          the customer, supplier or team member the action is about
+#   {name}           the person addressed (contact name or role)
+#   {company}        your company name
+#   {amount}         the amount concerned, in rupees
+#   {invoices}       the bill table (customer and supplier messages)
+#   {days}           days overdue at {as_of} (customer reminders)
+#   {as_of}          the reporting date the days are measured at (the date Tally was last read)
+#   {first_sent}     date of the first message on this action
+#   {last_sent}      date of the previous message
+#   {sent_count}     how many messages have gone out so far
+#   {subject}        subject of the first message
+#   {action}         what was asked, in a few words (e.g. "Refund / credit-note request")
+#   {promise_date}   the payment date the party promised (when there was one)
+#   {promise_amount} the amount the party promised
+#   {reply_summary}  a short note of the last reply received
+#   {sender}         who signs the message (role and company)
+#
+# Stages: reminder_1, reminder_2, reminder_3 are the follow-ups in order; promise_missed replaces the next reminder when a
+# promised payment date has passed; escalation is the internal note sent after the last reminder goes unanswered.
+
+email:
+  customer_payment:
+    reminder_1:
+      tone: Firm reminder
+      subject: "Reminder: {amount} still outstanding - {company}"
+      body: |
+        Dear {name},
+
+        We wrote to you on {first_sent} about the invoices below. We have not yet received payment or a reply.
+        {invoices}
+
+        Total outstanding: {amount} ({days} days overdue as of {as_of}). Please arrange payment within 7 days, or tell us if anything
+        is holding it back so we can sort it out quickly.
+
+        Regards,
+        {sender}
+    reminder_2:
+      tone: Payment date required
+      subject: "Second reminder: payment date required for {amount} - {company}"
+      body: |
+        Dear {name},
+
+        This is our second reminder. Invoices totalling {amount} are {days} days overdue as of {as_of}, and our messages of
+        {first_sent} and {last_sent} have not been answered.
+        {invoices}
+
+        Please confirm in writing, within 3 working days, the date on which payment will be made. Further supplies may
+        be reviewed until we hear from you.
+
+        Regards,
+        {sender}
+    reminder_3:
+      tone: Final notice
+      subject: "Final notice: {amount} overdue - {company}"
+      body: |
+        Dear {name},
+
+        Despite {sent_count} earlier messages, invoices totalling {amount} remain unpaid, overdue by up to {days} days as of {as_of}.
+        {invoices}
+
+        Unless we receive payment or an agreed payment plan within 7 days, we will put further dispatches on hold and
+        may begin recovery action. We would much prefer to settle this with you directly.
+
+        Regards,
+        {sender}
+    promise_missed:
+      tone: Promise not kept
+      subject: "Payment promised for {promise_date} not received - {company}"
+      body: |
+        Dear {name},
+
+        Thank you for confirming that {promise_amount} would be paid by {promise_date}. We have not received this
+        payment so far.
+        {invoices}
+
+        Please let us know today when the payment will be released.
+
+        Regards,
+        {sender}
+    escalation:
+      tone: Internal escalation
+      subject: "Escalation: {party} has not responded - {amount} overdue"
+      body: |
+        Dear {name},
+
+        {party} has not responded to {sent_count} messages about {amount} overdue (first message {first_sent}, last
+        message {last_sent}).
+        {invoices}
+
+        Recommended next step: a call from you to the customer today, and a hold on further dispatches until a
+        payment date is agreed. Please record your decision in the Action Hub.
+
+        Regards,
+        FlowIQ, {company}
+
+  supplier_request:
+    reminder_1:
+      tone: Reminder
+      subject: "Reminder: {subject}"
+      body: |
+        Dear {name},
+
+        We wrote to you on {first_sent} about the following ({action}). We have not yet received your reply.
+        {invoices}
+
+        Please send us the correction, credit note or confirmation requested, or let us know if you see it differently.
+
+        Regards,
+        {sender}
+    reminder_2:
+      tone: Firm reminder
+      subject: "Second reminder: {subject}"
+      body: |
+        Dear {name},
+
+        This is our second reminder about {amount} ({action}). Our messages of {first_sent} and {last_sent} are still
+        unanswered.
+        {invoices}
+
+        Please respond within 3 working days. Pending this, we will hold further payments against the bills concerned.
+
+        Regards,
+        {sender}
+    reminder_3:
+      tone: Final reminder
+      subject: "Final reminder: {subject}"
+      body: |
+        Dear {name},
+
+        We have written {sent_count} times since {first_sent} about {amount} ({action}) without a response.
+        {invoices}
+
+        Your next payment from us will be held until this is resolved. Please contact us at the earliest.
+
+        Regards,
+        {sender}
+    escalation:
+      tone: Internal escalation
+      subject: "Escalation: {party} has not responded - {amount}"
+      body: |
+        Dear {name},
+
+        {party} has not responded to {sent_count} messages about {amount} ({action}); first message {first_sent}, last
+        message {last_sent}.
+
+        Recommended next step: hold the next payment to this supplier and call their accounts team. Please record your
+        decision in the Action Hub.
+
+        Regards,
+        FlowIQ, {company}
+
+  internal_decision:
+    reminder_1:
+      tone: Reminder
+      subject: "Reminder - decision needed: {subject}"
+      body: |
+        Dear {name},
+
+        On {first_sent} we asked for your decision on the following ({action}, {amount}). It is still open.
+
+        Please choose one of the options in the message or the Action Hub, so the team can act on it.
+
+        Regards,
+        FlowIQ, {company}
+    reminder_2:
+      tone: Urgent
+      subject: "Urgent - decision still pending: {subject}"
+      body: |
+        Dear {name},
+
+        A decision on {party} ({action}, {amount}) has been pending since {first_sent}. Until it is made, the risk
+        remains open.
+
+        Please record your decision today.
+
+        Regards,
+        FlowIQ, {company}
+    escalation:
+      tone: Internal escalation
+      subject: "Escalation - decision pending since {first_sent}: {party}"
+      body: |
+        Dear {name},
+
+        The decision requested on {party} ({action}, {amount}) has had no response after {sent_count} messages since
+        {first_sent}. It is now passed to you.
+
+        Please record a decision in the Action Hub.
+
+        Regards,
+        FlowIQ, {company}
+
+  internal_task:
+    reminder_1:
+      tone: Reminder
+      subject: "Reminder - still open: {subject}"
+      body: |
+        Dear {name},
+
+        The task sent on {first_sent} ({action}, {amount}) is not yet reflected in Tally.
+
+        Please complete it, or reply if something is blocking it. FlowIQ closes the task automatically once the entry
+        appears in Tally.
+
+        Regards,
+        FlowIQ, {company}
+    reminder_2:
+      tone: Urgent
+      subject: "Urgent - task pending since {first_sent}: {subject}"
+      body: |
+        Dear {name},
+
+        This task ({action}, {amount}) has been open since {first_sent} and is still not done in Tally.
+
+        Please complete it today.
+
+        Regards,
+        FlowIQ, {company}
+    escalation:
+      tone: Internal escalation
+      subject: "Escalation - task overdue: {party} ({action})"
+      body: |
+        Dear {name},
+
+        The following task has not been completed after {sent_count} messages since {first_sent}: {action} for {party},
+        {amount}.
+
+        Please follow up with the team or reassign it.
+
+        Regards,
+        FlowIQ, {company}
+
+whatsapp:
+  # One approved template is used at every stage (no change of tone on WhatsApp for now). It must be approved with the
+  # WhatsApp provider before use; the template name and text are in config/whatsapp.json (templates.payment_reminder).
+  template: payment_reminder
