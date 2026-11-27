@@ -7,7 +7,7 @@ import type { UseCase } from "@/lib/catalogue";
 import { Icon } from "../shell/Icon";
 import { cached, keep } from "./cache";
 import {
-  AREA, N, UC_SHORT, areaHue, avColor, daysOpen, fmtD, fuDue, groupLabel, initials, isBounced, money, stageOf, stepLabel, typeLabel, who,
+  AREA, N, areaHue, avColor, daysOpen, fmtD, fuDue, groupLabel, initials, isBounced, money, stageOf, stepLabel, typeLabel, who,
   type Action, type Comm, type TeamRole,
 } from "./model";
 
@@ -37,6 +37,46 @@ export function useEsc(fn: () => void) {
 }
 
 
+/** One recipient: the name, and under it the address (or that none is on file). */
+function Person({ r }: { r: { name: string; address: string; role: string } }) {
+  return <span className="pp"><b>{r.name || r.role}</b>{r.address ? <span>{r.address}</span> : <span className="err">No email on file</span>}</span>;
+}
+
+/** "Why this was raised": the issue in one line, the specifics under it, four key facts, and FlowIQ's review in one sentence
+    (the full note one click away). Nothing is dropped: every detail is still there, only the order and the weight change. */
+function WhyRaised({ a, open }: { a: Action; open: boolean }) {
+  const [more, setMore] = useState(false);
+  const sev = (a.severity || "low").toLowerCase();
+  const age = open ? daysOpen(a.first_seen) : null;
+  const ev = a.evidence?.label ?? "";
+  const evBad = /missing|not found|needs/i.test(ev) || a.evidence?.state === "missing";
+  const rv = (a.review?.reason ?? "").replace(/^kept\s*-\s*/i, "").trim();
+  const first = rv.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? rv;
+  const rest = rv.slice(first.length).trim();
+  const kept = !a.review?.decision || a.review.decision === "keep";
+  return (
+    <div className="why2">
+      <div className="why2-head">
+        <b>{a.reason || a.title}</b>
+        {a.reason && a.title && a.title !== a.reason && <span>{a.title}</span>}
+      </div>
+      <dl className="why2-facts">
+        <div><dt>Severity</dt><dd><span className={`sev ${sev}`}>{sev}</span></dd></div>
+        <div><dt>{open ? "Open for" : "Found on"}</dt><dd>{age != null ? `${age} day${age === 1 ? "" : "s"}` : a.first_seen ? fmtD(a.first_seen, false) : "—"}
+          {age != null && a.first_seen && <small>since {fmtD(a.first_seen, false)}</small>}</dd></div>
+        {N(a.expected_impact) > 0 ? <div><dt>Expected impact</dt><dd>{money(a.expected_impact)}</dd></div>
+          : <div><dt>Area</dt><dd>{groupLabel(a.use_case)}</dd></div>}
+        <div><dt>Evidence</dt><dd className={evBad ? "bad" : ev ? "good" : ""}>{ev ? ev.replace(/^evidence\s+/i, "").replace(/^./, (c) => c.toUpperCase()) : "Books only"}</dd></div>
+      </dl>
+      {rv && <div className={`why2-review ${kept ? "" : "warn"}`}>
+        <span className="why2-badge">{kept ? "✓ Confirmed by FlowIQ review" : "FlowIQ review"}</span>
+        <p>{first}{rest && !more && <> <button className="linkbtn" onClick={() => setMore(true)}>Full note</button></>}</p>
+        {rest && more && <p className="why2-rest">{rest} <button className="linkbtn" onClick={() => setMore(false)}>Less</button></p>}
+      </div>}
+    </div>
+  );
+}
+
 export function ActionDrawer({ a, company, canApprove, ucName, onClose, onDone }: {
   a: Action; company: Company; canApprove: boolean; ucName: (u: string) => string; onClose: () => void; onDone: () => void;
 }) {
@@ -65,7 +105,6 @@ export function ActionDrawer({ a, company, canApprove, ucName, onClose, onDone }
       onDone();
     });
   };
-  const rc = (r: { name: string; address: string; role: string }) => <span key={r.name + r.address}>{r.name || r.role} {r.address ? <span className="mono sub">{r.address}</span> : <b className="err">no email on file</b>}</span>;
   return (
     <>
       <div className="scrim" onClick={onClose} />
@@ -73,7 +112,7 @@ export function ActionDrawer({ a, company, canApprove, ucName, onClose, onDone }
         <div className="cf-top">
           <div className={`cf-band sev-${a.severity || "low"}`}>
             <Av name={who(a)} color={areaHue(a.use_case)} />
-            <div><span className="area">{UC_SHORT[a.use_case] ?? ucName(a.use_case)} · {st === "approve" ? (a.check ? "Check first" : "Ready for you") : st === "followup" ? "Sent, following up" : "Closed"}</span><h2>{who(a)}</h2></div>
+            <div><span className="area">{ucName(a.use_case)} · {st === "approve" ? (a.check ? "Check first" : "Ready for you") : st === "followup" ? "Sent, following up" : "Closed"}</span><h2>{who(a)}</h2></div>
             <div className="cf-amt"><b>{N(a.amount_at_stake) ? money(a.amount_at_stake) : "—"}</b><span>at stake</span></div>
           </div>
           <Stepper at={st === "approve" ? 1 : st === "followup" ? 2 : 3} />
@@ -88,21 +127,15 @@ export function ActionDrawer({ a, company, canApprove, ucName, onClose, onDone }
           {a.check && st === "approve" && <div className="dstate you"><b>Check first.</b> {(a.check_reason ?? "").replace(/^Check first - /, "")}
             <div className="hint">FlowIQ found this issue but its review is not sure it is real. Read the evidence below, then send the action, or dismiss it with your reason.</div></div>}
           {st === "approve" && noAddr.length > 0 && <div className="dstate bad"><b>No email address on file for {noAddr.join(", ")}.</b> Add it to the party&apos;s ledger in Tally (or the contact sheet on the PC); it is picked up at the next sync. Until then this cannot be sent.</div>}
-          <div className="dsec"><h3>Why this was raised</h3>
-            <div className="why"><span className="ttl">{a.title}</span><p className="hint">{a.reason}</p>
-              <div className="facts">
-                <span>Severity <b>{a.severity || "low"}</b></span>
-                <span>Area <b>{groupLabel(a.use_case)}</b></span>
-                <span>Check <b>{UC_SHORT[a.use_case] ?? ucName(a.use_case)}</b></span>
-                {a.first_seen && <span>First seen <b>{fmtD(a.first_seen, false)}</b></span>}
-                {st !== "closed" && daysOpen(a.first_seen) != null && <span>Open <b>{daysOpen(a.first_seen)} day{daysOpen(a.first_seen) === 1 ? "" : "s"}</b></span>}
-                {N(a.expected_impact) > 0 && <span>Expected impact <b>{money(a.expected_impact)}</b></span>}
-                {a.evidence?.label && <span>Evidence <b>{a.evidence.label}</b></span>}</div>
-              {a.review?.reason && <p className="hint"><b>Reviewed by FlowIQ:</b> {a.review.decision === "keep" || !a.review.decision ? "kept - " : ""}{a.review.reason}</p>}</div></div>
+          <div className="dsec"><h3>Why this was raised</h3><WhyRaised a={a} open={st !== "closed"} /></div>
           <div className="dsec"><h3>{st === "approve" ? "When you approve" : "What was done"}</h3>
             <div className="plan">
-              <div><span>Action</span><b>{typeLabel(a.type)}</b></div>
-              <div><span>Goes to, by email</span><div className="plan-to">{a.recipients.length ? a.recipients.map(rc) : "—"}{a.cc.length ? <span className="sub">copy: {a.cc.map(rc)}</span> : null}</div></div>
+              <div><span>Action</span><b className="pv">{typeLabel(a.type)}</b></div>
+              <div><span>Goes to, by email</span>
+                <div className="plan-to">
+                  {a.recipients.length ? a.recipients.map((r) => <Person key={"t" + r.name + r.address} r={r} />) : <span className="pp-none">No recipient</span>}
+                  {a.cc.length > 0 && <><span className="pp-label">Copy</span>{a.cc.map((r) => <Person key={"c" + r.name + r.address} r={r} />)}</>}
+                </div></div>
               {a.after && <div><span>Then</span>{a.after}</div>}
               {a.closure && <div><span>Closes by itself when</span>{a.closure.replace(/^./, (c) => c.toUpperCase())}</div>}
               {a.needs_info && <div className="wide warn">{a.needs_info}</div>}

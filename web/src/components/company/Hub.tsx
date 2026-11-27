@@ -82,7 +82,11 @@ export function Hero({ ws, active, lastDone, onStage }: { ws: Workspace; active?
           <div className="rb-row"><span>Found</span><span className="rb-track"><i style={{ width: `${(idf / mx * 100).toFixed(1)}%` }} /></span><b>{money(idf)}</b></div>
           <div className="rb-row act"><span>Acted on</span><span className="rb-track"><i style={{ width: `${(act / mx * 100).toFixed(1)}%` }} /></span><b>{money(act)}</b></div>
           <div className="rb-row rel"><span>Achieved</span><span className="rb-track"><i style={{ width: `${(ach / mx * 100).toFixed(1)}%` }} /></span><b>{money(ach)}</b></div>
-          <div className="rb-foot"><b>Found</b> = issues FlowIQ confirmed against the books · <b>Acted on</b> = you approved and it was sent · <b>Achieved</b> = money a later Tally entry confirms (a receipt, a reversal, a credit note).</div>
+          <dl className="rb-defs">
+            <div><dt>Found</dt><dd>Issues FlowIQ confirmed against the books</dd></div>
+            <div><dt>Acted on</dt><dd>You approved it and it was sent</dd></div>
+            <div><dt>Achieved</dt><dd>Money a later Tally entry confirms: a receipt, a reversal or a credit note</dd></div>
+          </dl>
         </div>
       </div>
       <div className="flow">
@@ -187,7 +191,7 @@ export function ActionRow({ a, ucName, onOpen, mx }: { a: Action; ucName: (u: st
       <Av name={who(a)} color={areaHue(a.use_case)} />
       <div style={{ minWidth: 0 }}>
         <div className="who">{who(a)} <span className={`sev ${a.severity || "low"}`}>{a.severity || "low"}</span></div>
-        <div className="meta"><span>{UC_SHORT[a.use_case] ?? ucName(a.use_case)}</span>
+        <div className="meta"><span>{ucName(a.use_case)}</span>
           {age != null && <><i className="dotsep" /><span>{age ? `open ${age} day${age === 1 ? "" : "s"}` : "new today"}</span></>}
           <i className="dotsep" /><span>{groupLabel(a.use_case)}</span></div>
         <div className="what"><em>{due ? `${stepLabel(c!.draft!.step)} · ${c!.draft!.tone}` : typeLabel(a.type)}</em> · {a.reason || a.title}</div>
