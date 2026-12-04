@@ -33,7 +33,8 @@ def _trim(bills, balance):
 def open_bills(cid, side="receivable"):
     """{party: [(bill_ref, overdue_days, open_amount, due_date)]} after On Account credit; plus the ledger balance per party."""
     b = overdue_as_of(_latest(cid, "bills_receivable.csv" if side == "receivable" else "bills_payable.csv"), cid)
-    tb = _latest(cid, "trial_balance.csv")
+    from detect_changes import remap_trial_balance
+    tb = remap_trial_balance(_latest(cid, "trial_balance.csv"), cid)   # company group_mapping
     if tb.empty: return {}, {}
     grp, sign = ("Sundry Debtors", -1) if side == "receivable" else ("Sundry Creditors", 1)
     led = (sign * tb[tb["primary_group"] == grp].set_index("ledger")["closing"].map(fnum)).to_dict()   # +ve = owed

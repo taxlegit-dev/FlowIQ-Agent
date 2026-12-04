@@ -31,17 +31,51 @@ TALLY_PRIMARY = {"Bank Accounts", "Bank OD A/c", "Branch / Divisions", "Capital 
                  "Misc. Expenses (ASSET)", "Provisions", "Purchase Accounts", "Reserves & Surplus", "Sales Accounts",
                  "Secured Loans", "Stock-in-Hand", "Sundry Creditors", "Sundry Debtors", "Suspense A/c", "Unsecured Loans"}
 
-def primary_groups(groups):
-    """Nearest Tally pre-defined group up the parent chain (same meaning as Tally's own 'primary group')."""
+def group_mapping(cid=None):
+    """The company's own groups that behave as a Tally pre-defined group, from config/companies/<cid>/rules.yaml:
+        group_mapping: {"SUNDRY DEBTOR": "Sundry Debtors"}
+    e.g. members / flat owners kept under a custom group below Current Assets instead of Sundry Debtors. Keys match the group
+    name case-insensitively; values must be a Tally pre-defined group. Empty (the default) = Tally's own grouping only."""
+    if not cid: return {}
+    try:
+        from common import rules
+        m = rules(cid).get("group_mapping") or {}
+    except Exception:
+        return {}
+    return dict(m) if isinstance(m, dict) else {}
+
+def primary_groups(groups, mapping=None):
+    """Nearest Tally pre-defined group up the parent chain (same meaning as Tally's own 'primary group'). A group in the
+    company's group_mapping counts as the Tally group it is mapped to (it and every group below it)."""
     par = dict(zip(groups.get("NAME", []), groups.get("PARENT", [])))
+    mp = {}
+    for k, v in (mapping or {}).items():                  # values must name a Tally pre-defined group (any case)
+        v = next((t for t in TALLY_PRIMARY if t.lower() == str(v or "").strip().lower()), None)
+        if k and v: mp[str(k).strip().lower()] = v
     def top(g, depth=0):
+        if g and str(g).strip().lower() in mp: return mp[str(g).strip().lower()]
         if g in TALLY_PRIMARY or depth > 25 or not g: return g
         return top(par.get(g, ""), depth + 1) or g
     return {g: top(g) for g in set(par) | TALLY_PRIMARY}
 
-def ledger_primary(ledgers, groups):
-    pg = primary_groups(groups)
+def ledger_primary(ledgers, groups, cid=None, mapping=None):
+    """Ledger -> primary group. Pass cid to apply that company's group_mapping (or pass the mapping itself)."""
+    pg = primary_groups(groups, mapping if mapping is not None else group_mapping(cid))
     return {r["NAME"]: pg.get(r["PARENT"], r["PARENT"]) for _, r in ledgers.iterrows()}
+
+def remap_trial_balance(tb, cid, ledgers=None, groups=None):
+    """The trial balance is built on the PC with Tally's own grouping. When the company has a group_mapping, recompute
+    primary_group from the masters so every screen and check sees the mapped groups. No mapping = returned unchanged."""
+    mp = group_mapping(cid)
+    if not mp or tb is None or getattr(tb, "empty", True) or "ledger" not in tb: return tb
+    from common import cdir, read_csv
+    led = ledgers if ledgers is not None else read_csv(cdir(cid, "data", "masters", "ledgers.csv"))
+    grp = groups if groups is not None else read_csv(cdir(cid, "data", "masters", "groups.csv"))
+    if led.empty or "NAME" not in led: return tb
+    lp = ledger_primary(led, grp, mapping=mp)
+    tb = tb.copy()
+    tb["primary_group"] = [lp.get(l, g) for l, g in zip(tb["ledger"], tb.get("primary_group", pd.Series([""] * len(tb))))]
+    return tb
 
 def diff_table(name, new, old, key, run_id, fetch_complete=True, refetched=None, deleted=None):
     """Returns (merged_current_df, changes list, history rows, counts).
@@ -128,7 +162,7 @@ def census(v):
 def balances(cid, cur, tables, sync_date):
     """Point-in-time snapshot (not incremental): bills receivable/payable, trial balance, stock summary."""
     out = cdir(cid, "data", "balances", sync_date)
-    lp = ledger_primary(cur["ledgers"], cur["groups"])
+    lp = ledger_primary(cur["ledgers"], cur["groups"], cid)
     v = cur["vouchers"]; live = v[(v["is_active"].astype(str) != "False") & (v["ISCANCELLED"] != "Yes") & (v["ISOPTIONAL"] != "Yes")]
     livek = set(live["voucher_key"])
     latest_entry = live["txn_date"].max() if not live.empty else ""
@@ -248,7 +282,7 @@ def data_health(cid, cur, sync_date, run, prev_counts, notavail):
     pl = L[L["ledger"].isin(party_ledgers)]
     nob = pl[~pl["voucher_key"].isin(set(B["voucher_key"]))] if not B.empty else pl
     add("party_lines_with_bill_allocation", len(nob) < 0.05 * max(1, len(pl)) or None, f"{len(nob)} of {len(pl)} bill-wise party lines have no bill allocation", "Ageing accuracy", 10)
-    lp = ledger_primary(led, cur["groups"])
+    lp = ledger_primary(led, cur["groups"], cid)
     parties = led[led["NAME"].map(lp).isin(["Sundry Debtors", "Sundry Creditors"])]
     nogst = parties[(parties.get("PARTYGSTIN", "") == "")]
     add("party_ledgers_missing_gstin", None if len(nogst) else True, f"{len(nogst)} of {len(parties)} party ledgers have no GSTIN (exporters/URD may be valid)", "UC6, UC13", 5)
@@ -365,7 +399,7 @@ def commit(cid, stage, run_type="daily"):
                 try: write_csv(read_csv(_f), cdir(cid, "data", "extra", f"{_n}.csv"))
                 except Exception as _e: print(f"  {_n} not stored: {_e}")
         vt_ = merged["vouchers"].set_index("voucher_key") if not merged["vouchers"].empty else pd.DataFrame()
-        lp_ = ledger_primary(merged["ledgers"], merged["groups"])
+        lp_ = ledger_primary(merged["ledgers"], merged["groups"], cid)
         ch_keys = {c["key"] for c in all_changes if c["table"] == "vouchers"}
         Lc = merged["voucher_lines"]; Lc = Lc[Lc["voucher_key"].isin(ch_keys)] if not Lc.empty else Lc
         cp = (Lc[~Lc["ledger"].map(lp_).isin(["Bank Accounts", "Cash-in-Hand", "Duties & Taxes"])].groupby("voucher_key")["ledger"].first()

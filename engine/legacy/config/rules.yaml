@@ -174,6 +174,8 @@ followup:
       escalate_after_days:
       escalate_to: ""
       escalation_action: ""
+# group_mapping (per company, config/companies/<id>/rules.yaml): a company's own group -> the Tally group it behaves as,
+#   e.g. group_mapping: {"SUNDRY DEBTOR": "Sundry Debtors"}. Every check and screen then treats it (and its sub-groups) as that group.
 use_cases:
   UC1:
     name: Receivables cash release and DSO
@@ -183,8 +185,11 @@ use_cases:
     thresholds:
       ageing_buckets: [30, 60, 90, 180]
       min_overdue_days: 0                              # suggested default: any bill past its due date; raise it for a grace period
+      fifo_when_not_billwise: false                    # books kept On Account (no bill refs): age ledger postings first-in-first-out
+      default_credit_days:                             # days after a posting that a due falls due (needed when fifo is on)
+      party_key_pattern: ""                            # regex; ledgers sharing its first group are netted as one party, e.g. ^(T\d+-\w+)
     severity_rules: amount band; 180+ days at least high
-    detection_logic_notes: Bill-wise receivables from Tally bill allocations; due = bill date + credit period from Tally. Overdue is capped at the ledger balance (unallocated receipts never inflate it); expected impact = that verified overdue (no assumed recovery %). Bills without terms are Missing (skipped) unless you set customer credit days in the rules sheet. Debtors with a balance but no bill-wise details are listed as Missing. Customers who are also suppliers show the net position. DSO uses sales net of credit notes.
+    detection_logic_notes: Bill-wise receivables from Tally bill allocations; due = bill date + credit period from Tally. Overdue is capped at the ledger balance (unallocated receipts never inflate it); expected impact = that verified overdue (no assumed recovery %). Bills without terms are Missing (skipped) unless you set customer credit days in the rules sheet. Debtors with a balance but no bill-wise details are listed as Missing, or - with fifo_when_not_billwise - aged first-in-first-out from their ledger postings (due = posting date + default_credit_days; ledgers sharing party_key_pattern netted first). Customers who are also suppliers show the net position. DSO uses sales net of credit notes.
     recommended_actions: [Investigate unapplied receipts, Send tiered reminder, Request dated commitment]
     evidence_required: [Invoice (Tally), POD, Customer correspondence]
     owner_role: accounts_receivable
