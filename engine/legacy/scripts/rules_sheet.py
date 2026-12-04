@@ -403,7 +403,7 @@ def _ledgers(cid):
     from detect_changes import ledger_primary
     led = read_csv(cdir(cid, "data", "masters", "ledgers.csv")); grp = read_csv(cdir(cid, "data", "masters", "groups.csv"))
     if led.empty: return []
-    lp = ledger_primary(led, grp)
+    lp = ledger_primary(led, grp, cid)
     return sorted(({"ledger": r["NAME"], "parent": r.get("PARENT", ""), "group": lp.get(r["NAME"], "")}
                    for _, r in led.iterrows() if lp.get(r["NAME"], "") not in NON_PENALTY_GROUPS), key=lambda x: x["ledger"])
 

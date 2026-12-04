@@ -474,3 +474,68 @@ def test_document_needs_confirmation_then_owner_confirms(tmp_path):
     st = json.loads((base / "evidence" / "intake" / "files.json").read_text())["files"]
     assert not msgs.calls and st[sha]["status"] == "accepted" and st[sha]["method"] == "owner"
     assert "ap@alpha.example" in (base / "evidence" / "contact_registers.csv").read_text() and "UC1" in out["affected_use_cases"]
+
+def test_group_mapping_custom_debtor_group():
+    """A company's own debtor group under Current Assets (e.g. 'SUNDRY DEBTOR' with tower sub-groups) counts as Sundry
+    Debtors only when the company maps it; without a mapping the grouping is Tally's own, as before."""
+    import pandas as pd
+    dc = _legacy("detect_changes")
+    groups = pd.DataFrame({"NAME": ["SUNDRY DEBTOR", "TOWER 8", "Sundry Debtors", "Current Assets"],
+                           "PARENT": ["Current Assets", "SUNDRY DEBTOR", "", ""]})
+    ledgers = pd.DataFrame({"NAME": ["T8-PH4", "Alpha"], "PARENT": ["TOWER 8", "Sundry Debtors"]})
+    assert dc.ledger_primary(ledgers, groups) == {"T8-PH4": "Current Assets", "Alpha": "Sundry Debtors"}
+    lp = dc.ledger_primary(ledgers, groups, mapping={"sundry debtor": "sundry debtors"})       # case-insensitive both sides
+    assert lp == {"T8-PH4": "Sundry Debtors", "Alpha": "Sundry Debtors"}
+
+
+def test_fifo_open_items_receipts_settle_oldest_dues():
+    """On Account books: debits are dues on their dates, credits settle the oldest first, an excess credit is an advance."""
+    import pandas as pd
+    ru = _legacy("run_usecases")
+    d = pd.Timestamp
+    post = [(d("2026-01-01"), -1000.0), (d("2026-02-01"), -1000.0), (d("2026-03-01"), -1000.0), (d("2026-02-15"), 1500.0)]
+    items, adv = ru.fifo_open_items(post)
+    assert items == [(d("2026-02-01"), 500.0), (d("2026-03-01"), 1000.0)] and adv == 0.0
+    items, adv = ru.fifo_open_items([(d("2026-01-01"), 2500.0), (d("2026-02-01"), -1000.0)])    # paid in advance
+    assert items == [] and adv == 1500.0
+    items, _ = ru.fifo_open_items([(d("2026-02-01"), 300.0)], opening=-800.0, opening_date=d("2026-01-01"))
+    assert items == [(d("2026-01-01"), 500.0)]
+    assert ru.party_key("T8-PH4 (Repair Fund)", r"^(T\d+-\w+)") == ru.party_key("T8-PH4", r"^(T\d+-\w+)") == "T8-PH4"
+    pat = r"^T\(?(\d+)\)?-([\w-]+?)(?:\s|$)"                     # 'T(3)-1404' and 'T3-1404 (Repair Fund)' are one flat
+    assert ru.party_key("T(3)-1404", pat) == ru.party_key("T3-1404 (Repair Fund)", pat) == "3-1404"
+    assert ru.party_key("T(1)-G-1", pat) == "1-G-1"
+    assert ru.party_key("Alpha", "") == "Alpha"
+
+
+def test_uc1_fifo_ages_on_account_dues_and_nets_a_flat():
+    """UC1 with fifo_when_not_billwise: a flat's maintenance ledger (in advance) and repair-fund ledger (owed) are netted,
+    the net is aged from the postings with the credit period, and a flat that is fully in advance raises nothing."""
+    import pandas as pd
+    ru = _legacy("run_usecases")
+    d = pd.Timestamp
+    lines = pd.DataFrame([
+        ("T8-PH4 (Repair Fund)", "2026-04-01", -10000.0), ("T8-PH4 (Repair Fund)", "2026-07-01", -10000.0),
+        ("T8-PH4", "2026-04-01", -3000.0), ("T8-PH4", "2026-04-10", 5000.0),                      # maintenance 2,000 in advance
+        ("T1-101", "2026-04-01", -3000.0), ("T1-101", "2026-04-05", 4000.0)],                     # fully in advance
+        columns=["ledger", "txn_date", "a"])
+    lines["d"] = pd.to_datetime(lines["txn_date"])
+    led = {"T8-PH4 (Repair Fund)": 20000.0, "T8-PH4": -2000.0, "T1-101": -1000.0}
+    tb = pd.DataFrame({"ledger": list(led), "opening": [0, 0, 0], "period_from": ["2026-04-01"] * 3})
+    D = {"trial_balance": tb, "L_live": lines, "asof": d("2026-09-30")}
+
+    class F:
+        R = {"global": {"materiality_floor": 1000}}
+        def __init__(self): self.rows, self.status, self.suppressed = [], {}, {}
+        def sev(self, *a, **k): return "high"
+        def add(self, uc, title, stake, impact, rule, root, ev, evs, act, refs, **kw): self.rows.append((title, stake, refs, ev))
+    f = F()
+    U = {"fifo_when_not_billwise": True, "default_credit_days": 15, "party_key_pattern": r"^(T\d+-\w+)", "ageing_buckets": [30, 60, 90, 180]}
+    covered = ru._uc1_fifo(D, f, U, led, set(), set(), lambda p: [])
+    assert covered == set(led)
+    assert len(f.rows) == 1
+    title, stake, refs, ev = f.rows[0]
+    assert stake == 18000.0 and refs == "UC1|fifo|T8-PH4"                # 20,000 owed less the 2,000 maintenance advance
+    assert "oldest 167 days" in title                                    # 1 Apr + 15 days -> 30 Sep (2,000 left of it after netting)
+    assert "first-in-first-out" in ev
+    f2 = F(); ru._uc1_fifo(D, f2, dict(U, default_credit_days=None), led, set(), set(), lambda p: [])
+    assert f2.rows == [] and "default_credit_days" in f2.status["UC1_fifo"]    # no credit period = not aged, said so

@@ -274,7 +274,7 @@ def _party_ctx(cid):
     from evidence_index import party_keys, norm
     from detect_changes import ledger_primary
     led = read_csv(cdir(cid, "data", "masters", "ledgers.csv"))
-    lp = ledger_primary(led, read_csv(cdir(cid, "data", "masters", "groups.csv"))) if not led.empty else {}
+    lp = ledger_primary(led, read_csv(cdir(cid, "data", "masters", "groups.csv")), cid) if not led.empty else {}
     parties = [n for n in led.get("NAME", []) if lp.get(n) in ("Sundry Debtors", "Sundry Creditors")]
     return {"exact": {norm(p): p for p in parties}, "keys": {k: n for n, (_f, k) in party_keys(parties).items() if k}}
 

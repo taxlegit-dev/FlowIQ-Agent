@@ -11,7 +11,7 @@ import glob, os, re, sys, traceback
 import pandas as pd, numpy as np
 sys.path.insert(0, os.path.dirname(__file__))
 from common import cdir, read_csv, write_csv, read_json, write_json, rules, fnum, h, log, now, TODAY, company_ids, inr
-from detect_changes import ledger_primary
+from detect_changes import ledger_primary, remap_trial_balance
 
 # ----------------------------------------------------------------------------- data access
 def load(cid):
@@ -27,7 +27,8 @@ def load(cid):
     D["snap"] = snaps[-1] if snaps else ""
     for n in ("bills_receivable", "bills_payable", "trial_balance", "stock_summary"):
         D[n] = read_csv(os.path.join(D["snap"], f"{n}.csv")) if D["snap"] else pd.DataFrame()
-    D["lp"] = ledger_primary(D["ledgers"], D["groups"])
+    D["lp"] = ledger_primary(D["ledgers"], D["groups"], cid)
+    D["trial_balance"] = remap_trial_balance(D["trial_balance"], cid, D["ledgers"], D["groups"])   # company group_mapping
     from common import asof_date
     D["asof"] = asof_date(cid, D["live"]["txn_date"].max() if not D["live"].empty else None)   # companies.yaml as_of (default latest voucher)
     from common import overdue_as_of
@@ -60,6 +61,35 @@ def fifo_trim(bills, ledger_balance):
         use = min(o, left); left -= use
         if o - use > 0.5: out.append((ref, od, o - use))
     return out, gap
+
+def fifo_open_items(postings, opening=0.0, opening_date=None):
+    """Open dues of a ledger kept 'On Account' (no bill references): every debit (a demand / invoice) is a due item on its
+    voucher date, every credit (receipt / adjustment) settles the oldest open item first - the same order Tally uses when
+    receipts are allocated. postings: [(date, amount)] in Tally sign (negative = debit). opening: Tally sign at opening_date.
+    Returns (open items [(date, amount)] oldest first, unapplied credit left over = an advance)."""
+    items, credit = [], 0.0
+    stream = ([(pd.Timestamp(opening_date), opening)] if opening and opening_date is not None else []) + sorted(postings, key=lambda x: x[0])
+    for d, a in stream:
+        if a < 0:                                   # debit: a new due, first absorbed by any advance held
+            amt = -a; use = min(amt, credit); credit -= use; amt -= use
+            if amt > 0.005: items.append([pd.Timestamp(d), amt])
+        elif a > 0:                                 # credit: settle the oldest dues first
+            left = a
+            while left > 0.005 and items:
+                use = min(items[0][1], left); items[0][1] -= use; left -= use
+                if items[0][1] <= 0.005: items.pop(0)
+            credit += left
+    return [(d, round(x, 2)) for d, x in items], round(credit, 2)
+
+def party_key(name, pattern):
+    """Ledgers of one party kept separately (e.g. 'T(8)-PH4' and 'T8-PH4 (Repair Fund)') share a key from the company's
+    party_key_pattern: the regex's groups joined with '-' (or the whole match when it has none), upper-cased; no pattern /
+    no match = the ledger is its own party."""
+    if not pattern: return name
+    m = re.search(pattern, str(name), re.I)
+    if not m: return name
+    parts = [x for x in m.groups() if x] if m.groups() else [m.group(0)]
+    return "-".join(x.strip() for x in parts).upper()
 
 def party_amount(D, keys=None, include_optional=False):
     """Party ledger and amount per voucher (from the party line)."""
@@ -190,7 +220,8 @@ def receivable_at(D):
 # ----------------------------------------------------------------------------- use cases
 def uc1(D, F):
     U = F.R["use_cases"]["UC1"]["thresholds"]; br = D["bills_receivable"].copy(); tb = D["trial_balance"]
-    if br.empty: return "0 findings: no bill-wise receivables in the latest snapshot"
+    if br.empty and not U.get("fifo_when_not_billwise"): return "0 findings: no bill-wise receivables in the latest snapshot"
+    if br.empty: br = pd.DataFrame(columns=["party", "bill_ref", "outstanding", "overdue_days", "due_basis"])
     br["o"] = br["outstanding"].map(fnum); br["od"] = br["overdue_days"].map(fnum)
     nt = br[(br["due_basis"] == "missing_credit_terms") & (br["o"] > 0)] if "due_basis" in br else br.iloc[0:0]
     F.status["UC1_missing_terms"] = {"count": int(len(nt)), "amount": round(float(nt["o"].sum()), 2), "parties": sorted(nt["party"].unique().tolist()),
@@ -261,11 +292,83 @@ def uc1(D, F):
               f"UC1|pooled|{pl}", severity=F.sev(b, "working_capital"), party=pl, extra=f"subtype=pooled_unaged; ledger={pl}; impact_basis=not estimated")
     # every other debtor with a balance but no bill-wise data: reported as Missing, never skipped silently
     withbills = set(br["party"]); floor = F.R["global"]["materiality_floor"]
+    if U.get("fifo_when_not_billwise"):           # On Account books: age the ledger postings first-in-first-out instead
+        withbills |= _uc1_fifo(D, F, U, led, withbills, pooled, also_supplier)
     nb = sorted((p, b) for p, b in led.items() if b >= floor and p not in withbills and p not in pooled)
     if nb:
         F.status["UC1_review"] = (f"Missing: {len(nb)} customer(s) with a balance but no bill-wise details in Tally - not aged: "
                                   + "; ".join(f"{p} ₹{inr(b)}" for p, b in nb[:15]) + (" ..." if len(nb) > 15 else ""))
     return ""
+
+def _uc1_fifo(D, F, U, led, withbills, pooled, also_supplier):
+    """UC1 for debtors with a balance but no usable bill-wise details (books kept On Account): open dues are rebuilt from
+    the ledger postings first-in-first-out, due = posting date + the company's default_credit_days, and ledgers of one party
+    (party_key_pattern) are netted first, so an advance on one ledger settles the dues on the other. Turned on per company
+    with fifo_when_not_billwise; the finding says plainly that it is aged from postings, not from bills.
+    Returns the ledgers it covered (they are not listed as Missing)."""
+    tb = D["trial_balance"]; floor = F.R["global"]["materiality_floor"]
+    cd = U.get("default_credit_days"); cd = int(fnum(cd)) if str(cd or "").strip() not in ("", "None") else None
+    if cd is None:
+        F.status["UC1_fifo"] = "Missing: fifo_when_not_billwise is on but default_credit_days is not set - On Account dues not aged"
+        return set()
+    pat = U.get("party_key_pattern") or ""; excl = U.get("exclude_parties_regex") or ""; min_od = U.get("min_overdue_days", 0) or 0
+    edges = list(U.get("ageing_buckets") or [30, 60, 90, 180])
+    cand = [p for p in led if p not in withbills and p not in pooled]
+    if not cand: return set()
+    tbi = tb.set_index("ledger")
+    pfrom = pd.to_datetime(tbi["period_from"], errors="coerce") if "period_from" in tbi else pd.Series(dtype="datetime64[ns]")
+    L = D["L_live"]; L = L[L["ledger"].isin(cand)]
+    groups = {}
+    for p in cand: groups.setdefault(party_key(p, pat), []).append(p)
+    asof = pd.Timestamp(D["asof"]); covered = set(); n_found = 0; tot_over = 0.0
+    for key, ls in sorted(groups.items()):
+        net = sum(led.get(l, 0.0) for l in ls)                     # +ve = owed to us
+        covered |= set(ls)
+        if net < floor: continue                                    # advance on one ledger covers the dues on the other
+        if excl and any(re.search(excl, l, re.I) for l in ls): F.suppressed["UC1"] = F.suppressed.get("UC1", 0) + 1; continue
+        post = []; op = 0.0; opd = None
+        for l in ls:
+            st = pfrom.get(l, pd.NaT) if len(pfrom) else pd.NaT
+            g = L[L["ledger"] == l]
+            if pd.notna(st): g = g[g["d"] >= st]
+            post += list(zip(g["d"], g["a"]))
+            o = fnum(tbi["opening"].get(l, 0)) if "opening" in tbi else 0.0
+            if o: op += o; opd = st if pd.notna(st) else (g["d"].min() if len(g) else asof)
+        items, adv = fifo_open_items(post, op, opd)
+        # the trial balance is the truth: trim to the net balance (oldest first), never age more than is owed
+        gap = max(0.0, sum(a for _, a in items) - net); kept = []
+        for d, a in items:
+            use = min(a, gap); gap -= use
+            if a - use > 0.5: kept.append((d, a - use))
+        od = [(d, a, (asof - (d + pd.Timedelta(days=cd))).days) for d, a in kept]
+        over = [(d, a, x) for d, a, x in od if x > 0]
+        if not over: continue
+        mx = max(x for *_, x in over)
+        if mx < min_od: F.suppressed["UC1"] = F.suppressed.get("UC1", 0) + 1; continue
+        amt = round(sum(a for _, a, _ in over), 2)
+        bk = {}
+        for _, a, x in over:
+            lab = next((f"{(edges[i-1] + 1) if i else 1}-{e}" for i, e in enumerate(edges) if x <= e), f">{edges[-1]}")
+            bk[lab] = bk.get(lab, 0.0) + a
+        bal_txt = "; ".join(f"{l} ₹{inr(led.get(l, 0.0))} {'Dr' if led.get(l, 0.0) >= 0 else 'Cr (advance)'}" for l in ls)
+        party = ls[0] if len(ls) == 1 else key
+        sup = [x for l in ls for x in also_supplier(l)]; owe = sum(b for _, b in sup)
+        net_note = (f"; also a supplier: we owe ₹{inr(owe)} - net receivable ₹{inr(max(0, amt - owe))}" if owe > 0 else "")
+        F.add("UC1", f"{party}: ₹{inr(amt)} overdue (oldest {mx} days)", amt, amt, "UC1.overdue_fifo",
+              "Dues not paid within the credit period - books are kept On Account, so dues are aged first-in-first-out from the ledger postings",
+              f"Aged first-in-first-out from ledger postings (books not bill-wise): receipts set against the oldest dues first; "
+              f"due = posting date + {cd} days; {len(over)} unpaid due(s); net balance ₹{inr(net)} ({bal_txt}); ageing "
+              + ", ".join(f"{k} days ₹{inr(v)}" for k, v in bk.items()) + f"; as of {asof.date()}" + net_note
+              + (f"; includes the opening balance, dated at the start of the books period ({pd.Timestamp(opd).date()}) - those dues may be older" if opd is not None and any(d == pd.Timestamp(opd) for d, _, _ in over) else ""),
+              "Real-Tally", "Send a dues statement and tiered reminder per playbook; consider maintaining the ledger bill-wise",
+              f"UC1|fifo|{key}", severity=F.sev(amt, "working_capital", bump=1 if mx > 180 else 0), party=party,
+              vouchers=", ".join(ls[:4]),
+              extra=f"subtype=fifo_on_account; max_overdue_days={mx}; dues={len(over)}; ledgers={len(ls)}; net_balance={round(net,2)}; "
+                    f"credit_days={cd}; impact_basis=overdue aged first-in-first-out from ledger postings, capped at the net balance")
+        n_found += 1; tot_over += amt
+    F.status["UC1_fifo"] = {"parties": n_found, "overdue": round(tot_over, 2), "credit_days": cd, "party_key_pattern": pat,
+                            "message": "On Account dues aged first-in-first-out from ledger postings (books not bill-wise)"}
+    return covered
 
 def uc2(D, F):
     U = F.R["use_cases"]["UC2"]["thresholds"]; led = D["ledgers"]; tb = D["trial_balance"]

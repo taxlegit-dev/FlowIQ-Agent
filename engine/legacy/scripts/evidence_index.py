@@ -73,7 +73,7 @@ def build(cid):
     cat = evidence_cfg(cid)["types"]
     led = read_csv(cdir(cid, "data", "masters", "ledgers.csv"))
     from detect_changes import ledger_primary
-    lp = ledger_primary(led, read_csv(cdir(cid, "data", "masters", "groups.csv"))) if not led.empty else {}
+    lp = ledger_primary(led, read_csv(cdir(cid, "data", "masters", "groups.csv")), cid) if not led.empty else {}
     parties = [n for n in led.get("NAME", []) if lp.get(n) in ("Sundry Debtors", "Sundry Creditors")]
     pkeys = party_keys(parties)
     refs = set()

@@ -26,7 +26,8 @@ def billing(cid, asof):
 def fin_position(cid):
     snaps = sorted(glob.glob(os.path.join(cdir(cid, "data", "balances"), "*")))
     if not snaps: return {}
-    tb = read_csv(os.path.join(snaps[-1], "trial_balance.csv"))
+    from detect_changes import remap_trial_balance
+    tb = remap_trial_balance(read_csv(os.path.join(snaps[-1], "trial_balance.csv")), cid)   # company group_mapping
     if tb.empty: return {}
     tb["c"] = tb["closing"].map(fnum); tb["dr"] = tb["dr"].map(fnum); tb["cr"] = tb["cr"].map(fnum)
     g = lambda pg: tb[tb["primary_group"] == pg]["c"].sum()
