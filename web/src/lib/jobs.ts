@@ -11,8 +11,11 @@ import { bundleKey, getUrl, putUrl, removeObjects } from "./storage";
  * Job lifecycle (one company per job, one active job per company):
  *   queued --agent claims--> running --uploaded--> engine_ready --engine--> results_ready --agent claims--> storing --stored--> done
  * Any failure: retried with backoff up to MAX_ATTEMPTS, then failed. The server keeps status and counts only.
+ * Attempts count every agent claim and every engine call, so a run that keeps failing or timing out (each engine call
+ * spends API credit on reviews) stops after MAX_ATTEMPTS in total - it is never retried indefinitely.
  */
 const MAX_ATTEMPTS = 3;
+const ENGINE_LOCK = "10 minutes";          // longer than the engine's own time limit (300 s); after it, the call is counted as failed
 export type Mode = "daily" | "on_demand" | "profile" | "recheck" | "actions" | "evidence";
 
 type JobRow = {
@@ -173,9 +176,8 @@ type EngineOut = { status: string; steps: Record<string, string>; summary: Recor
 export async function advance(jobId: string) {
   const sql = db();
   const [claimed] = await sql<{ id: string }[]>`
-    update jobs set status = 'processing', locked_until = now() + interval '35 minutes', updated_at = now()
-    where id = ${jobId} and key_enc is not null
-      and ((status = 'engine_ready' and next_attempt_at <= now()) or (status = 'processing' and locked_until < now()))
+    update jobs set status = 'processing', attempts = attempts + 1, locked_until = now() + ${ENGINE_LOCK}::interval, updated_at = now()
+    where id = ${jobId} and key_enc is not null and status = 'engine_ready' and next_attempt_at <= now()
     returning id`;
   if (!claimed) return;
   const [row] = await sql<(JobRow & { min_conf: string; drop_amt: string; timezone: string | null })[]>`
@@ -208,8 +210,14 @@ export async function advance(jobId: string) {
 /** Cron: start pending engine runs, recover stuck jobs, purge expired transient rows. */
 export async function sweep() {
   const sql = db();
+  // an engine call that never answered (the function was stopped at its time limit): a failed attempt, retried with backoff
+  // or failed once MAX_ATTEMPTS is reached - never re-run straight away, which would pay for the same reviews again
+  const timedOut = await sql<{ id: string; attempts: number }[]>`
+    update jobs set locked_until = null, updated_at = now()
+    where status = 'processing' and locked_until < now() returning id, attempts`;
+  for (const t of timedOut) await retryOrFail(t.id, t.attempts, "processing failed: the engine did not answer in time", "engine_ready");
   const ready = await sql<{ id: string }[]>`
-    select id from jobs where (status = 'engine_ready' and next_attempt_at <= now()) or (status = 'processing' and locked_until < now())
+    select id from jobs where status = 'engine_ready' and next_attempt_at <= now()
     order by updated_at limit 2`;
   for (const r of ready) await advance(r.id);
   const stuck = await sql<{ id: string }[]>`
@@ -219,7 +227,7 @@ export async function sweep() {
   await sql`delete from agent_pairings where expires_at < now() - interval '1 day'`;
   await sql`delete from reply_routes where expires_at < now()`;
   await sql`delete from rate_limits where window_start < now() - interval '1 day'`;
-  return { advanced: ready.length, failed_stuck: stuck.length };
+  return { advanced: ready.length, timed_out: timedOut.length, failed_stuck: stuck.length };
 }
 
 /** Cron: queue the daily run for each company whose local run time has passed today. */
