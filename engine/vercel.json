@@ -3,7 +3,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 300,
-      "memory": 3009,
+      "memory": 2048,
       "excludeFiles": "{tests/**,**/__pycache__/**}"
     }
   },
