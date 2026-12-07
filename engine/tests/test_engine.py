@@ -539,3 +539,17 @@ def test_uc1_fifo_ages_on_account_dues_and_nets_a_flat():
     assert "first-in-first-out" in ev
     f2 = F(); ru._uc1_fifo(D, f2, dict(U, default_credit_days=None), led, set(), set(), lambda p: [])
     assert f2.rows == [] and "default_credit_days" in f2.status["UC1_fifo"]    # no credit period = not aged, said so
+
+def test_step_subprocess_sees_the_engine_import_path(tmp_path, monkeypatch):
+    """The use-case steps run in a child Python. Where the host installs the libraries in a folder that only the engine
+    process knows about (Vercel), the child must still import them: it gets the engine's import path."""
+    import sys
+    from flowiq_engine import runner
+    extra = tmp_path / "runtime_deps"; extra.mkdir()
+    (extra / "flowiq_probe_mod.py").write_text("VALUE = 42\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "path", [str(extra)] + sys.path)
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    (tmp_path / "probe.py").write_text("import flowiq_probe_mod; print(flowiq_probe_mod.VALUE)\n", encoding="utf-8")
+    p = runner._py(tmp_path, "probe.py", timeout=60)
+    assert p.returncode == 0, p.stderr
+    assert p.stdout.strip() == "42"
