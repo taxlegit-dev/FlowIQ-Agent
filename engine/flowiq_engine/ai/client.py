@@ -13,11 +13,13 @@ from typing import Any, Callable, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
+from ..settings import SETTINGS
+
 log = logging.getLogger("flowiq.ai")
 PROMPTS = Path(__file__).parent / "prompts"
 T = TypeVar("T", bound=BaseModel)
 Tool = tuple[str, dict, Callable[[dict], Any]]          # (description, input schema, handler)
-MAX_TOOL_RESULT = 20_000
+MAX_TOOL_RESULT = SETTINGS.tool_result_max_chars     # every tool answer is re-sent on each later turn: keep it short
 
 
 class AIError(Exception):

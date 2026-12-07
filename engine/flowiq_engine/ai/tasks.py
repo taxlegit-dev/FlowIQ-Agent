@@ -113,12 +113,19 @@ class ReviewResult:
 
 
 def review_findings(claude: Claude, view: CompanyView, items: list[dict], policy: ReviewPolicy, deadline: float) -> ReviewResult:
-    """Mandatory review of every pending finding, grouped by party so related findings are judged together."""
+    """Mandatory review of every pending finding, grouped by party so related findings are judged together.
+    At most SETTINGS.review_max_per_run findings are reviewed per run (largest amount first); the rest stay pending and are
+    reviewed on later runs, so one run's API spend is bounded."""
+    amount = {it["finding_id"]: float(it.get("amount_at_stake") or 0) for it in items}
+    cap = max(0, SETTINGS.review_max_per_run)
+    ordered = sorted(items, key=lambda it: -amount.get(it["finding_id"], 0.0))
+    items, later = ordered[:cap], ordered[cap:]
     groups: dict[str, list[dict]] = {}
     for it in items:
         groups.setdefault((it.get("party") or {}).get("name") or "_company", []).append(it)
     chunks = [g[i:i + GROUP_SIZE] for g in groups.values() for i in range(0, len(g), GROUP_SIZE)]
     res = ReviewResult()
+    res.unreviewed += [it["finding_id"] for it in later]
     tools = view.tools()
 
     def one(chunk: list[dict]):
@@ -126,13 +133,13 @@ def review_findings(claude: Claude, view: CompanyView, items: list[dict], policy
         if time.time() > deadline:
             return ids, None
         try:
-            out = claude.run("finding_review", {"findings": chunk}, ReviewOut, SETTINGS.model_review, tools=tools, max_turns=8)
+            out = claude.run("finding_review", {"findings": chunk}, ReviewOut, SETTINGS.model_review, tools=tools,
+                             max_turns=SETTINGS.review_max_turns)
             return ids, out
         except AIError as e:
             log.warning("review chunk failed: %s", e)
             return ids, None
 
-    amount = {it["finding_id"]: float(it.get("amount_at_stake") or 0) for it in items}
     with ThreadPoolExecutor(max_workers=max(1, SETTINGS.review_concurrency)) as ex:
         for ids, out in ex.map(one, chunks):
             got = {d.finding_id: d for d in (out.decisions if out else []) if d.finding_id in ids}
