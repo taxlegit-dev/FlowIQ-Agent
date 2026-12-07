@@ -78,6 +78,8 @@ def main(argv=None) -> int:
         print("Another FlowIQ agent is already running on this account.")
         return 1
     from .service import Agent
+import utils.transport
+import utils.session
     agent = Agent()
     srv = setup_ui.serve(agent, open_browser=a.cmd == "setup")
     url_file = paths.LOG_DIR / "setup_url.txt"

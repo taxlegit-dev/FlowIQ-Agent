@@ -72,6 +72,9 @@ def _py(tree: Path, *args: str, timeout: int | None = None) -> subprocess.Comple
         HOME=str(tree),
         PYTHONIOENCODING="utf-8",
         MPLCONFIGDIR=str(tree / ".mpl"),
+        # the steps run in a child Python: give it the same import path as this process (Vercel installs the
+        # dependencies at start-up into a folder only this process knows about)
+        PYTHONPATH=os.pathsep.join(p for p in sys.path if p),
     )
     return subprocess.run([sys.executable, *args], cwd=tree, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=timeout or SETTINGS.step_timeout_s)
