@@ -26,6 +26,7 @@ cd web && npm ci && DATABASE_URL=postgres://... npm run db:migrate      # idempo
 - Plan: **Pro** (the run needs up to 300 s; `vercel.json` sets `maxDuration: 300`, 3 GB memory).
 - Environment: `ENGINE_SHARED_SECRET` (same as web), `ANTHROPIC_API_KEY`, optional `FLOWIQ_MODEL_REVIEW` (Opus), `FLOWIQ_MODEL_DOCUMENTS` (Sonnet), `FLOWIQ_MODEL_LIGHT` (Haiku),
   `FLOWIQ_STORAGE_HOSTS=.amazonaws.com` (allow-list for bundle URLs), `FLOWIQ_JOB_BUDGET_SECONDS=270`.
+  API-credit limits (optional, defaults shown): `FLOWIQ_REVIEW_MAX_PER_RUN=60` (findings reviewed per run, largest first; the rest wait for the next run), `FLOWIQ_REVIEW_MAX_TURNS=4`, `FLOWIQ_TOOL_RESULT_MAX_CHARS=6000`. Set a monthly spend limit on the Claude Console as well.
 - Check: `https://<engine>/healthz` → `{"ok": true, "ai_configured": true}`.
 - Very large companies (runs longer than 300 s): the same engine runs unchanged as a container (`uvicorn api.index:app`) on AWS ECS/App Runner; point `ENGINE_URL` there.
 

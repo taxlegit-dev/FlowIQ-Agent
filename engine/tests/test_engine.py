@@ -553,3 +553,36 @@ def test_step_subprocess_sees_the_engine_import_path(tmp_path, monkeypatch):
     p = runner._py(tmp_path, "probe.py", timeout=60)
     assert p.returncode == 0, p.stderr
     assert p.stdout.strip() == "42"
+
+def test_review_spend_is_bounded_per_run(tmp_path, monkeypatch):
+    """API credit: at most review_max_per_run findings are reviewed in one run (largest amount first, the rest stay pending
+    for the next run), each review has at most review_max_turns rounds, and a tool answer is cut to tool_result_max_chars."""
+    import dataclasses
+    from flowiq_engine.ai import client as client_mod, tasks as tasks_mod
+    monkeypatch.setattr(tasks_mod, "SETTINGS", dataclasses.replace(tasks_mod.SETTINGS, review_max_per_run=2, review_max_turns=3,
+                                                                   review_concurrency=1))
+    items = [{"finding_id": f, "amount_at_stake": a, "party": {"name": f"P{f}"}} for f, a in (("A", 10), ("B", 900), ("C", 50), ("D", 5))]
+    reviewed = []
+
+    class Msgs(FakeMessages):
+        def create(self, **kw):
+            self.calls.append(kw)
+            fid = json.loads(kw["messages"][0]["content"].split("\n", 1)[1])["findings"][0]["finding_id"]
+            reviewed.append(fid)
+            return tool_use("submit", {"decisions": [{"finding_id": fid, "decision": "keep", "reason": "Overdue and unpaid per ledger", "confidence": 0.9}]})
+    c = Claude("", client=NS(messages=Msgs([])))
+    res = tasks_mod.review_findings(c, CompanyView(tmp_path, "A"), items, ReviewPolicy(0.7, 100000), time.time() + 60)
+    assert sorted(reviewed) == ["B", "C"]                                 # the two largest only
+    assert sorted(res.unreviewed) == ["A", "D"]                           # the rest wait for the next run
+    assert {d["finding_id"] for d in res.record} == {"B", "C"}
+
+    # max turns: a model that keeps calling tools is stopped after review_max_turns rounds (the last one forces submit)
+    big = "x" * 50_000
+    loop = FakeMessages([tool_use("peek", {}, i=f"t{i}") for i in range(2)] + [tool_use("submit", {"decisions": []})])
+    c2 = Claude("", client=NS(messages=loop))
+    c2.run("finding_review", {"findings": []}, ReviewOut, "m", tools={"peek": ("peek", {"type": "object", "properties": {}}, lambda a: big)},
+           max_turns=3)
+    assert len(loop.calls) == 3
+    assert loop.calls[-1]["tool_choice"] == {"type": "tool", "name": "submit"}
+    sent = [b["content"] for m in loop.calls[-1]["messages"] if isinstance(m["content"], list) for b in m["content"] if b.get("type") == "tool_result"][0]
+    assert len(sent) <= client_mod.MAX_TOOL_RESULT <= 6000                 # a long tool answer is cut before it is sent back

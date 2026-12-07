@@ -69,6 +69,10 @@ class Settings:
     job_budget_s: int = _int("FLOWIQ_JOB_BUDGET_SECONDS", 270)   # stay under the function's maxDuration
     step_timeout_s: int = _int("FLOWIQ_STEP_TIMEOUT_SECONDS", 180)
     review_concurrency: int = _int("FLOWIQ_REVIEW_CONCURRENCY", 6)
+    # API-credit limits for the finding review (each finding reviewed is a paid Claude conversation):
+    review_max_per_run: int = _int("FLOWIQ_REVIEW_MAX_PER_RUN", 60)       # largest first; the rest wait for the next run
+    review_max_turns: int = _int("FLOWIQ_REVIEW_MAX_TURNS", 4)            # tool rounds per review conversation
+    tool_result_max_chars: int = _int("FLOWIQ_TOOL_RESULT_MAX_CHARS", 6000)  # one tool answer sent back to Claude
 
 
 SETTINGS = Settings()
