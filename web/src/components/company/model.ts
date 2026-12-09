@@ -49,7 +49,7 @@ export const TYPE_LABEL: Record<string, string> = {
 };
 export const typeLabel = (t: string) => TYPE_LABEL[t] ?? String(t || "Action").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-export const AREA: Record<string, string> = { O2C: "Receivables", P2P: "Payables & purchase", R2R: "Close & reporting", GST: "GST", "E-commerce": "Marketplace" };
+export const AREA: Record<string, string> = { O2C: "Receivables", P2P: "Payables & purchase", R2R: "Close & reporting", GST: "GST", "E-commerce": "Marketplace", "Housing society": "Housing society" };
 export const SEVS = ["critical", "high", "medium", "low"] as const;
 
 export const N = (x: unknown) => { const v = Number(x); return Number.isFinite(v) ? v : 0; };
@@ -107,9 +107,10 @@ export const GROUPS: { key: string; label: string; ucs: string[]; icon: "receipt
   { key: "inv", label: "Inventory & costing", ucs: ["UC28", "UC29", "UC30", "UC31", "UC32"], icon: "layout" },
   { key: "close", label: "Close & reporting", ucs: ["UC25", "UC26", "UC27", "UC33", "UC34", "UC36", "UC37", "UC40", "UC41", "UC42"], icon: "report" },
   { key: "mkt", label: "Marketplace", ucs: ["UC9", "UC47", "UC48", "UC49", "UC50", "UC51", "UC52", "UC54"], icon: "bar" },
+  { key: "soc", label: "Housing society", ucs: ["UC55", "UC56", "UC57", "UC58", "UC59", "UC60", "UC61", "UC62", "UC63", "UC64", "UC65"], icon: "users" },
 ];
 /** One colour per business area (avatars, the exposure map): the same on every screen. */
-export const AREA_HUE: Record<string, string> = { rec: "#0F6B5B", pay: "#3B5FC0", gst: "#A0661A", proc: "#6A55A8", tax: "#B0476A", inv: "#4E7D2A", close: "#4B5563", mkt: "#C0563A", more: "#6B7280" };
+export const AREA_HUE: Record<string, string> = { rec: "#0F6B5B", pay: "#3B5FC0", gst: "#A0661A", proc: "#6A55A8", tax: "#B0476A", inv: "#4E7D2A", close: "#4B5563", mkt: "#C0563A", soc: "#2F6F8F", more: "#6B7280" };
 export const areaHue = (uc: string) => AREA_HUE[groupOf(uc)] ?? AREA_HUE.more!;
 export const daysOpen = (d?: string) => { const t = Date.parse(String(d ?? "").slice(0, 10)); return Number.isFinite(t) ? Math.max(0, Math.round((Date.now() - t) / 864e5)) : null; };
 export const groupOf = (uc: string) => GROUPS.find((g) => g.ucs.includes(uc))?.key ?? "more";

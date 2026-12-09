@@ -36,6 +36,7 @@ ENTITY_WORDS = {   # plain-language words in group and ledger names that point t
 }
 UTILITY_WORDS = r"VIDYUT|ELECTRICITY|POWER\s+(CORP|DISTRIBUTION|LTD)|NIGAM|AUTHORITY|MUNICIPAL|NAGAR\s+(NIGAM|PALIKA)|JAL\s|WATER\s+(WORKS|SUPPLY|BOARD)|BOARD|GOVT|GOVERNMENT|DEPARTMENT|BSNL|MTNL|WASTE MANAGEMENT|INCOME TAX|GST|PROVIDENT FUND|ESIC"
 STD_TERMS = [15, 30, 45, 60, 90, 120]
+SOCIETY_UCS = [f"UC{i}" for i in range(55, 66)]   # housing society use cases (scripts/usecases/uc55_* .. uc65_*)
 
 def _std(days): return min(STD_TERMS, key=lambda t: abs(t - days))
 
@@ -136,7 +137,9 @@ def measure(cid):
 def decide(cid, S):
     R = rules(cid); G = R["global"]; out = {}; prop = {"global": {}, "use_cases": {}, "applicability": {}}
     sc = S["entity_scores"]; ent = max(sc, key=sc.get) if any(sc.values()) else "unknown"
-    assoc = ent == "association" and S["receipts_share"] >= 0.5 and S["sales_share"] < 0.05
+    # an association collects most of its money as receipts from members; its monthly bills may be a Sales-type voucher
+    # ("Maintenance Bill"), so the sales share is not used once the names clearly say association
+    assoc = ent == "association" and (S["receipts_share"] >= 0.5 and S["sales_share"] < 0.05 or S["receipts_share"] >= 0.3 and sc.get("association", 0) >= 10)
     if ent == "association" and not assoc: ent = sorted(sc, key=sc.get)[-2] if len(sc) > 1 else ent
     entity = {"type": "apartment_owners_association" if assoc else ent, "confidence": "high" if (assoc or sc.get(ent, 0) >= 10) else "medium" if sc.get(ent, 0) >= 3 else "low",
               "why": f"name signals {dict(sorted(sc.items(), key=lambda x: -x[1])[:3])}; receipts are {S['receipts_share']:.0%} of vouchers, sales invoices {S['sales_share']:.1%}"}
@@ -169,9 +172,9 @@ def decide(cid, S):
             out["UC1"] = ("applicable_with_tuning" if t1 else "applicable", "customer balances ₹{:,.0f}; {} of {} customers bill-wise".format(S["receivables"], S["debtors_billwise"], S["debtors"]), t1)
     # ---- UC2
     ratio = S["credit_sales_to_collections"]
-    if S["credit_sales"] <= 0 or (assoc and (ratio or 0) < 0.15):
+    if S["credit_sales"] <= 0 or assoc:
         out["UC2"] = ("not_applicable", ("the business does not sell on credit to customers" if S["credit_sales"] <= 0 else
-                      f"collections come mainly from members / dues, not from credit sales (credit sales are {ratio:.0%} of collections); no credit limits are used"), [])
+                      "members are billed their dues (maintenance bills), not sold to on credit; no credit limits are used"), [])
         if out["UC2"][0] == "not_applicable": prop["applicability"]["UC2"] = out["UC2"][1]
     elif S["limits_set"] == 0:
         out["UC2"] = ("applicable_data_missing", f"customers buy on credit (₹{S['credit_sales']:,.0f} of sales to customers) but no credit limit is set in Tally for any of the {S['debtors']} customers: set limits for the largest balances; until then large balances without a limit are reported", [])
@@ -210,6 +213,17 @@ def decide(cid, S):
             t5.append(put(["use_cases", "UC5", "thresholds", "early_exclude_parties_regex"], rx, "utilities and government bodies are paid when billed, not on credit terms: " + ", ".join(S["utility_payees"][:4])))
         # No cost-of-funds or MSME proposals: those checks are removed (early payment is a fact-only check; MSME is removed).
         out["UC5"] = ("applicable_with_tuning" if t5 else "applicable", f"{S['payments_against_bills']} supplier payments matched to bills", t5)
+    # ---- housing society use cases: for an association they are proposed ON. Each reads Tally plus the society's own registers
+    # (resident app, gateway, meters, contracts, minutes ...); a register not added yet is reported as Missing, never assumed.
+    if assoc:
+        for uc in SOCIETY_UCS:
+            if not (R["use_cases"].get(uc) or {}).get("enabled"):
+                prop["use_cases"].setdefault(uc, {})["enabled"] = True
+            out[uc] = ("applicable", "housing society check: " + R["use_cases"][uc]["description"].rstrip("."), [])
+        rx36 = "suspense|unidentified|to be identified"
+        if ((R["use_cases"].get("UC36") or {}).get("thresholds") or {}).get("suspense_ledger_regex") != rx36:
+            # the payment-gateway / collection clearing ledger settles in bulk; UC55 reconciles it transaction by transaction
+            prop["use_cases"].setdefault("UC36", {}).setdefault("thresholds", {})["suspense_ledger_regex"] = rx36
     if assoc: prop["entity_type"] = "apartment_owners_association"
     for k in ("global", "use_cases", "applicability"):
         if not prop[k]: prop.pop(k)
