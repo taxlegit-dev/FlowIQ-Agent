@@ -99,7 +99,19 @@ outcome_mapping:
     UC51: risk_prevented
     UC52: risk_prevented
     UC54: risk_prevented
-  precedence: [UC4, UC1, UC3, UC2, UC5, UC7, UC8, UC6, UC9, UC21, UC20, UC14, UC10, UC12, UC15, UC16, UC17, UC18, UC22, UC23, UC24, UC25, UC27, UC28, UC29, UC30, UC31, UC32, UC33, UC34, UC36, UC37, UC38, UC39, UC40, UC11, UC13, UC19, UC26, UC41, UC42, UC47, UC48, UC49, UC50, UC51, UC52, UC54]  # first wins per party+voucher (new use cases are added at the end)
+    # housing society (apartment owners association)
+    UC55: cash_released
+    UC56: cash_released
+    UC57: cash_released
+    UC58: risk_prevented
+    UC59: cost_saved
+    UC60: cost_saved
+    UC61: cost_saved
+    UC62: cost_saved
+    UC63: risk_prevented
+    UC64: risk_prevented
+    UC65: risk_prevented
+  precedence: [UC4, UC1, UC3, UC2, UC5, UC7, UC8, UC6, UC9, UC21, UC20, UC14, UC10, UC12, UC15, UC16, UC17, UC18, UC22, UC23, UC24, UC25, UC27, UC28, UC29, UC30, UC31, UC32, UC33, UC34, UC36, UC37, UC38, UC39, UC40, UC11, UC13, UC19, UC26, UC41, UC42, UC47, UC48, UC49, UC50, UC51, UC52, UC54, UC55, UC56, UC57, UC58, UC59, UC60, UC61, UC62, UC63, UC64, UC65]  # first wins per party+voucher (new use cases are added at the end)
   realised_definition: Tally evidence after the action (receipt, debit note, credit note reversal, reduced stock).
 followup:
   description: >-
@@ -782,6 +794,141 @@ use_cases:
     evidence_required: [FBA restock inventory report, Monthly storage fees report, Payments transactions, Seller fee schedule, Tally stock by godown]
     owner_role: finance_head
     sla_days: 2
+  # ---- Housing society use cases (apartment owners associations). Off by default; switched on per company (the company
+  # profile proposes them when Tally looks like a society). Thresholds marked [bye-law] come from the society's bye-laws /
+  # general-body decisions: defaults until the managing committee confirms them on the rules sheet. Shared settings: society: below.
+  UC55:
+    name: Society collections reconciliation
+    enabled: false
+    description: "Resident-app payments, gateway settlements, bank credits and Tally receipts matched one to one; suspense receipts, cash and double payments."
+    rationale: "Collections leak through unsettled gateway payments, refunds left in the books, receipts parked in suspense and cash not deposited."
+    thresholds: {pg_settlement_days: 3, double_pay_window_days: 10, advance_min_rs: 1000, min_finding_rs: 0}
+    severity_rules: "critical for cash not in the books; high for refunds left as receipts; medium otherwise"
+    detection_logic_notes: "Payments report vs gateway settlement vs Tally receipts by transaction id; suspense receipts matched to residents by remitter name; member ledgers rebuilt FIFO."
+    recommended_actions: [Gateway claim, Reverse refunded receipt, Allocate from suspense, Cash inquiry, Adjust double payment]
+    evidence_required: [Tally, Resident app payments report, Gateway settlement report, Residents register]
+    owner_role: accountant
+    sla_days: 3
+  UC56:
+    name: Society interest on arrears and waivers
+    enabled: false
+    description: "Interest on overdue member dues recomputed per the bye-laws and compared with what was billed; waivers checked against committee resolutions."
+    rationale: "Interest not levied is lost income; waivers without a resolution (especially to committee members) are a governance failure."
+    thresholds: {interest_rate_pct_pa: 18, interest_after_days: 30, min_finding_rs: 1}    # [bye-law]
+    severity_rules: "high for a waiver to a committee member's flat; medium otherwise"
+    detection_logic_notes: "Bills and payments from the resident app; opening dues from Tally; interest = overdue principal x rate / 12 at each bill; credit notes / journals with 'waiver' vs resolutions."
+    recommended_actions: [Levy interest in the next bill, Ratify or reverse the waiver]
+    evidence_required: [Tally, Member bills register, Payments report, Resolutions register]
+    owner_role: accountant
+    sla_days: 7
+  UC57:
+    name: Society charges and amenities
+    enabled: false
+    description: "Charges billed correctly: billing area vs the flat register, move-in / move-out and amenity charges billed and collected, NOCs and bookings for members in arrears."
+    rationale: "Under-billed area, unbilled moves and free bookings are recurring income leaks."
+    thresholds: {move_in_fee: 2000, tenant_registration_fee: 1000, move_out_fee: 2000, arrears_restriction_days: 90, min_finding_rs: 1}   # [bye-law]
+    severity_rules: "medium for area under-billing and committee bookings; high for a NOC issued with dues; low otherwise"
+    detection_logic_notes: "Bills register area vs flat register super area; move register / amenity bookings / NOC register vs Tally supplementary bills and receipts; dues on the event date rebuilt from Tally."
+    recommended_actions: [Supplementary bill, Charge the booking, Recover dues before NOC, Policy note to the committee]
+    evidence_required: [Tally, Flat register, Member bills register, Move register, Amenity bookings, NOC register]
+    owner_role: accountant
+    sla_days: 7
+  UC58:
+    name: Society refundable deposits
+    enabled: false
+    description: "Interior-work and other refundable deposits: refunded on time, not refunded twice, forfeited only by resolution."
+    rationale: "Late refunds anger members; double refunds and unapproved forfeitures are losses or disputes."
+    thresholds: {deposit_refund_days: 30, min_finding_rs: 1}    # [bye-law]
+    severity_rules: "high for a double refund; medium for a refund over 60 days late; low otherwise"
+    detection_logic_notes: "Work permits register (closed date, deposit) vs Tally payments / journals carrying the permit number; forfeitures vs resolutions."
+    recommended_actions: [Refund the deposit, Recover the second refund, Ratify the forfeiture]
+    evidence_required: [Tally, Work permits register, Resolutions register]
+    owner_role: treasurer
+    sla_days: 7
+  UC59:
+    name: Society electricity - losses, meters and tariff
+    enabled: false
+    description: "Grid units unaccounted above the technical-loss norm, meters with near-zero use in occupied flats, resale tariff below cost, DISCOM late-payment surcharge and the latest bill not accrued."
+    rationale: "Electricity is the largest pass-through cost; losses, bypassed meters and tariff gaps are paid by all members."
+    thresholds: {grid_loss_norm_pct: 3, near_zero_kwh: 20, near_zero_months: 2, min_finding_rs: 1}
+    severity_rules: "high for losses and bypass; medium otherwise"
+    detection_logic_notes: "Main incomer vs flat + common meters by month (prepaid-meter reports), valued at the DISCOM cost per kWh; consumption vs gate / help activity; tariff vs cost; DISCOM bills paid after due date."
+    recommended_actions: [Loss investigation, Meter inspection, Tariff review, Due-date control, Accrual journal]
+    evidence_required: [Prepaid-meter reports, DISCOM bills, Flat activity, Tally]
+    owner_role: estate_manager
+    sla_days: 7
+  UC60:
+    name: Society DG diesel and water tankers
+    enabled: false
+    description: "Diesel used vs units generated at the kWh-per-litre norm; tanker slips billed without a gate entry or repeated."
+    rationale: "Diesel and tankers are cash-heavy and easy to inflate."
+    thresholds: {dg_kwh_per_litre: 3.4, diesel_ledger_regex: "(?i)diesel|hsd", min_finding_rs: 1}
+    severity_rules: "high for diesel above the norm; medium for tankers"
+    detection_logic_notes: "DG log book kWh / norm = expected litres vs litres consumed; price from the diesel bills in Tally; tanker slips vs gate register."
+    recommended_actions: [Consumption review and tank controls, Recover tanker charges]
+    evidence_required: [DG log book, Gate register, Tanker slips, Tally]
+    owner_role: estate_manager
+    sla_days: 7
+  UC61:
+    name: Society manpower billed vs present
+    enabled: false
+    description: "Security / housekeeping invoices for full deployment vs staff actually present (gate attendance); PF coverage of billed staff."
+    rationale: "Agencies bill the contracted headcount; absent staff and unpaid PF are the society's loss and liability."
+    thresholds: {min_finding_rs: 1}
+    severity_rules: "high"
+    detection_logic_notes: "Contracts register headcount and monthly rate per category; attendance by staff id per day; deduction = absent man-days x monthly rate / days; agency PF return (ECR) UANs vs staff register."
+    recommended_actions: [Attendance deduction, PF / ESI compliance demand]
+    evidence_required: [Contracts register, Staff attendance, Staff register, Agency PF return, Tally]
+    owner_role: treasurer
+    sla_days: 7
+  UC62:
+    name: Society vendor contracts and AMC
+    enabled: false
+    description: "Parts covered by a comprehensive AMC billed separately, preventive visits missed, repeated breakdowns of one asset, vendors linked to residents or committee members."
+    rationale: "AMC terms are rarely checked against bills and visit logs; related vendors need disclosure."
+    thresholds: {repeat_ticket_count: 4, min_finding_rs: 1}
+    severity_rules: "critical for a vendor linked to a committee member; medium otherwise"
+    detection_logic_notes: "Contracts register (covered parts, visits per month, penalty) vs Tally bills and gate visits; helpdesk tickets per asset vs repair bills; vendor mobile / e-mail vs residents."
+    recommended_actions: [AMC claim, Visit penalty, Replace decision, Conflict review]
+    evidence_required: [Contracts register, Gate register, Helpdesk tickets, Residents register, Tally]
+    owner_role: estate_manager
+    sla_days: 7
+  UC63:
+    name: Society funds and fixed deposits
+    enabled: false
+    description: "Sinking-fund collections moved to the sinking-fund account on time; replacement costs met from the sinking fund; FDs reinvested on maturity; FD interest accrued."
+    rationale: "Fund segregation is a bye-law and audit requirement; idle maturity proceeds lose interest."
+    thresholds: {sf_transfer_day: 15, capex_min_rs: 100000, sf_contribution_regex: "(?i)sinking fund (contribution|collection)", min_finding_rs: 1}    # [bye-law]
+    severity_rules: "high for funds not transferred; medium otherwise"
+    detection_logic_notes: "Sinking-fund part of bills by month vs contra transfers to the sinking-fund bank ledger; FD register maturity vs next FD; repair bills with 'replacement' and a sinking-fund resolution."
+    recommended_actions: [Transfer to the fund account, Reclassify to the sinking fund, FD reinvestment policy, Accrual journal]
+    evidence_required: [Tally, FD register, Resolutions register]
+    owner_role: treasurer
+    sla_days: 5
+  UC64:
+    name: Society certificates and insurance
+    enabled: false
+    description: "Lift licences, fire NOC, pollution consents, insurance and other certificates expired or expiring; building under-insured against the reinstatement value."
+    rationale: "Operating without a valid certificate or with under-insurance exposes the committee personally."
+    thresholds: {alert_days: 60, underinsurance_tolerance_pct: 10, min_finding_rs: 0}
+    severity_rules: "critical when expired; high when due or under-insured"
+    detection_logic_notes: "Certificates register validity vs the reporting date; sum insured (register text, 'Rs X Cr') vs reinstatement value (register or resolutions)."
+    recommended_actions: [Renew the certificate, Review the sum insured at renewal]
+    evidence_required: [Certificates register, Resolutions register]
+    owner_role: secretary
+    sla_days: 7
+  UC65:
+    name: Society non-member income, GST and tax credits
+    enabled: false
+    description: "Non-member income booked as maintenance, member bills above the GST exemption without GST, reverse charge on security, blocked credit, common-credit reversal, sponsorship under reverse charge, TDS credits in Form 26AS not booked."
+    rationale: "Mutuality covers only member contributions; GST and income-tax exposures sit with the society."
+    thresholds: {gst_member_limit_rs: 7500, gst_rate_pct: 18, security_ledger_regex: "(?i)security", food_regex: "(?i)cater|food|beverage", min_finding_rs: 1}
+    severity_rules: "critical for reverse charge not paid and common credit not reversed; high otherwise"
+    detection_logic_notes: "Receipts credited straight to member-income ledgers with no member ledger; bills register contribution > limit with GST 0; vendor PAN type for security services; GSTR-3B exempt / taxable ratio; Form 26AS vs TDS receivable."
+    recommended_actions: [GST invoice, GST review by the advisor, Reverse-charge payment, Books correction, Book TDS credit]
+    evidence_required: [Tally, Member bills register, GSTR-3B summary, Form 26AS]
+    owner_role: gst_advisor
+    sla_days: 10
 # ---- Thresholds for the catalogue use cases (config/usecase_catalogue.yaml). Nothing uses them until that use case has
 # a plug-in. Values from the reference playbook are ASSUMPTIONS until the company confirms them; blank = you set it.
 planned_use_cases:
@@ -798,4 +945,12 @@ planned_use_cases:
   O2C-13: {name: Sales-return anomalies, thresholds: {return_spike_multiple: 3}}
   O2C-18: {name: Customer concentration, thresholds: {top1_share_pct: 25, top5_share_pct: 60}}
   O2C-21: {name: Bad-debt early warning, thresholds: {no_receipt_days: 60, warning_score: }}
+# Housing society (UC55-UC65): how Tally and the registers are read. Per company in config/companies/<id>/rules.yaml.
+society:
+  member_groups_regex: ""                 # blank = every Sundry Debtors ledger that is not a builder / non-member group
+  builder_groups_regex: "(?i)builder|developer|unsold|promoter"
+  nonmember_groups_regex: "(?i)non.?member|commercial|telecom|others"
+  flat_key_pattern: "^\\s*(\\S+)"          # the flat number at the start of a member ledger name (e.g. 'A-0101 Name' -> A-0101)
+  suspense_ledger_regex: "(?i)suspense|unidentified"
+  member_income_regex: "(?i)maintenance|\\bcam\\b|member contribution|common area"
 per_company_overrides: {}   # legacy; use config/companies/<id>/rules.yaml instead

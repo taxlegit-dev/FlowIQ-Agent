@@ -1,5 +1,5 @@
 /** Use-case catalogue shown in FlowIQ. The detection logic itself lives only in the engine (engine/legacy). */
-export type UseCase = { id: string; name: string; category: "O2C" | "P2P" | "R2R" | "GST" | "E-commerce"; summary: string; evidence: string[]; defaultOn: boolean };
+export type UseCase = { id: string; name: string; category: "O2C" | "P2P" | "R2R" | "GST" | "E-commerce" | "Housing society"; summary: string; evidence: string[]; defaultOn: boolean };
 
 export const USE_CASES: UseCase[] = [
   { id: "UC1", name: "Receivables cash release and DSO", category: "O2C", summary: "Overdue customer bills, ageing and DSO; reminders with rising tone.", evidence: ["customer_emails", "party_statements", "sales_invoices"], defaultOn: true },
@@ -50,6 +50,17 @@ export const USE_CASES: UseCase[] = [
   { id: "UC40", name: "Budget vs actual", category: "R2R", summary: "Actual expenses by ledger and month against the budget.", evidence: ["budget"], defaultOn: false },
   { id: "UC41", name: "Cash flow and working-capital forecast", category: "R2R", summary: "13-week cash forecast from due dates, open orders and recurring / statutory payments.", evidence: ["bank_records"], defaultOn: false },
   { id: "UC42", name: "Audit and tax-audit preparation", category: "R2R", summary: "A year-to-date audit pack: tax-audit data points from the other use cases and the documents still missing.", evidence: ["fixed_asset_register", "statutory_challans"], defaultOn: false },
+  { id: "UC55", name: "Society collections reconciliation", category: "Housing society", summary: "Resident-app payments, gateway settlements, bank credits and Tally receipts matched; suspense receipts, cash not deposited and double payments.", evidence: ["society_payments", "gateway_settlement", "residents_register"], defaultOn: false },
+  { id: "UC56", name: "Interest on arrears and waivers", category: "Housing society", summary: "Bye-law interest recomputed bill by bill against what was billed; waivers checked against committee resolutions.", evidence: ["society_bills", "society_payments", "mc_minutes"], defaultOn: false },
+  { id: "UC57", name: "Member charges and amenities", category: "Housing society", summary: "Billing area vs the flat register, move and amenity charges billed and collected, NOCs and bookings for members in arrears.", evidence: ["flat_register", "society_bills", "move_register", "amenity_bookings", "noc_register"], defaultOn: false },
+  { id: "UC58", name: "Refundable deposits", category: "Housing society", summary: "Interior-work deposits refunded on time, not refunded twice, forfeited only by resolution.", evidence: ["work_permits", "mc_minutes"], defaultOn: false },
+  { id: "UC59", name: "Electricity losses, meters and tariff", category: "Housing society", summary: "Grid loss above norm, near-zero meters in occupied flats, resale tariff below cost, DISCOM surcharge and accruals.", evidence: ["meter_incomer", "meter_consumption", "discom_bills", "meter_tariff", "flat_activity"], defaultOn: false },
+  { id: "UC60", name: "DG diesel and water tankers", category: "Housing society", summary: "Diesel used vs units generated at the norm; tanker slips billed without a gate entry.", evidence: ["dg_logbook", "tanker_slips", "gate_register"], defaultOn: false },
+  { id: "UC61", name: "Manpower billed vs present", category: "Housing society", summary: "Security and housekeeping bills for full deployment vs staff present at the gate; PF coverage of billed staff.", evidence: ["contracts_register", "staff_attendance", "pf_ecr"], defaultOn: false },
+  { id: "UC62", name: "Vendor contracts and AMC", category: "Housing society", summary: "AMC-covered parts billed, preventive visits missed, repeated breakdowns, vendors linked to residents or the committee.", evidence: ["contracts_register", "gate_register", "helpdesk_tickets", "residents_register"], defaultOn: false },
+  { id: "UC63", name: "Society funds and fixed deposits", category: "Housing society", summary: "Sinking fund moved to its account on time, replacements met from the fund, FDs reinvested on maturity, FD interest accrued.", evidence: ["fd_register", "mc_minutes"], defaultOn: false },
+  { id: "UC64", name: "Certificates and insurance", category: "Housing society", summary: "Lift licences, fire NOC, consents and insurance expired or expiring; building under-insured against the reinstatement value.", evidence: ["certificates_register", "mc_minutes"], defaultOn: false },
+  { id: "UC65", name: "Non-member income, GST and tax credits", category: "Housing society", summary: "Non-member income booked as maintenance, member bills above the GST limit, reverse charge on security, blocked and common credit, 26AS TDS.", evidence: ["society_bills", "gstr3b_summary", "form26as"], defaultOn: false },
 ];
 
 export const EVIDENCE_LABELS: Record<string, string> = {
@@ -81,6 +92,17 @@ export const EVIDENCE_LABELS: Record<string, string> = {
   payroll_register: "Payroll register",
   tds_return: "TDS return summary (24Q / 26Q)",
   close_checklist: "Month-end close checklist",
+  society_payments: "Resident app / ERP payments report", gateway_settlement: "Payment-gateway settlement report",
+  residents_register: "Flats and residents register", flat_register: "Flat register (super area)", society_bills: "Member maintenance bills",
+  member_dues_register: "Member dues report", move_register: "Move-in / move-out register", amenity_bookings: "Amenity bookings",
+  noc_register: "NOC register", work_permits: "Work permits and deposits", staff_attendance: "Staff attendance (gate)",
+  staff_master: "Staff register (with UAN)", pf_ecr: "Agency PF return (ECR)", gate_register: "Gate register (vendor visits, vehicles)",
+  helpdesk_tickets: "Helpdesk tickets", flat_activity: "Flat activity summary", patrol_summary: "Security patrol summary",
+  meter_consumption: "Prepaid / sub-meter consumption", common_meters: "Common-area meters", meter_incomer: "Main incomer and DG meters",
+  meter_events: "Meter tamper / event log", meter_tariff: "Electricity resale tariff", discom_bills: "DISCOM bills", dg_logbook: "DG log book",
+  tanker_slips: "Water tanker slips", contracts_register: "Contracts and AMC register", fd_register: "Fixed deposit register",
+  certificates_register: "Certificates and insurance register", insurance_register: "Insurance register", mc_minutes: "Committee resolutions register",
+  committee_members: "Managing committee members", form26as: "Form 26AS / AIS", society_budget: "Society budget (annual)",
 
 };
 

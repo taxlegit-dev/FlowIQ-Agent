@@ -697,3 +697,445 @@ use_cases:
       pack:
         label: Pack
         requires: []
+  # ---- housing society (UC55-UC65)
+  UC55:
+    name: Society collections reconciliation
+    kpi: Collections matched / recovered (Rs)
+    needs:
+      receipts:
+        label: Member receipts
+        where: tally
+        type: vouchers
+        base:
+        - Receipt
+        why: what the books show as collected
+      payments:
+        label: Resident app / ERP payments report
+        where: external
+        type: evidence
+        evidence: society_payments
+        why: what each member paid, by transaction
+      settlement:
+        label: Payment-gateway settlement report
+        where: external
+        type: evidence
+        evidence: gateway_settlement
+        why: what the gateway remitted
+      residents:
+        label: Flats and residents register
+        where: external
+        type: evidence
+        evidence: residents_register
+        why: names to identify remitters
+    checks:
+      gateway:
+        label: Gateway
+        requires:
+        - receipts
+        - payments
+        - settlement
+      cash:
+        label: Cash
+        requires:
+        - receipts
+        - payments
+      suspense:
+        label: Suspense
+        requires:
+        - receipts
+        - residents
+      double_payment:
+        label: Double payment
+        requires:
+        - receipts
+  UC56:
+    name: Society interest on arrears and waivers
+    kpi: Interest levied / waivers ratified (Rs)
+    needs:
+      bills:
+        label: Member maintenance bills
+        where: external
+        type: evidence
+        evidence: society_bills
+        why: interest billed per bill
+      payments:
+        label: Resident app / ERP payments report
+        where: external
+        type: evidence
+        evidence: society_payments
+        why: when each member paid
+      minutes:
+        label: Committee resolutions register
+        where: external
+        type: evidence
+        evidence: mc_minutes
+        why: approved waivers
+      credit_notes:
+        label: Credit notes / journals to members
+        where: tally
+        type: vouchers
+        base:
+        - Credit Note
+        - Journal
+        why: waivers given
+    checks:
+      interest:
+        label: Interest
+        requires:
+        - bills
+        - payments
+      waivers:
+        label: Waivers
+        requires:
+        - credit_notes
+        - minutes
+  UC57:
+    name: Society charges and amenities
+    kpi: Charges billed (Rs)
+    needs:
+      flat_register:
+        label: Flat register (super area)
+        where: external
+        type: evidence
+        evidence: flat_register
+        why: area to bill on
+      bills:
+        label: Member maintenance bills
+        where: external
+        type: evidence
+        evidence: society_bills
+        why: area billed
+      moves:
+        label: Move-in / move-out register
+        where: external
+        type: evidence
+        evidence: move_register
+        why: moves to bill
+      amenities:
+        label: Amenity bookings
+        where: external
+        type: evidence
+        evidence: amenity_bookings
+        why: bookings to charge
+      nocs:
+        label: NOC register
+        where: external
+        type: evidence
+        evidence: noc_register
+        why: NOCs issued
+    checks:
+      area:
+        label: Area
+        requires:
+        - flat_register
+        - bills
+      moves:
+        label: Moves
+        requires:
+        - moves
+      amenities:
+        label: Amenities
+        requires:
+        - amenities
+      nocs:
+        label: Nocs
+        requires:
+        - nocs
+  UC58:
+    name: Society refundable deposits
+    kpi: Deposits refunded on time
+    needs:
+      permits:
+        label: Work permits and refundable deposits
+        where: external
+        type: evidence
+        evidence: work_permits
+        why: deposits and closure dates
+      payments:
+        label: Refund payments
+        where: tally
+        type: vouchers
+        base:
+        - Payment
+        why: refunds made
+    checks:
+      refunds:
+        label: Refunds
+        requires:
+        - permits
+        - payments
+  UC59:
+    name: Society electricity - losses, meters and tariff
+    kpi: Electricity loss recovered (Rs)
+    needs:
+      incomer:
+        label: Main incomer and DG meters
+        where: external
+        type: evidence
+        evidence: meter_incomer
+        why: grid units received
+      consumption:
+        label: Prepaid / sub-meter consumption
+        where: external
+        type: evidence
+        evidence: meter_consumption
+        why: units billed to flats
+      discom:
+        label: DISCOM bills
+        where: external
+        type: evidence
+        evidence: discom_bills
+        why: cost and due dates
+      tariff:
+        label: Electricity resale tariff
+        where: external
+        type: evidence
+        evidence: meter_tariff
+        why: rate charged
+      activity:
+        label: Flat activity summary
+        where: external
+        type: evidence
+        evidence: flat_activity
+        why: occupancy evidence
+    checks:
+      loss:
+        label: Loss
+        requires:
+        - incomer
+        - consumption
+        - discom
+      bypass:
+        label: Bypass
+        requires:
+        - consumption
+        - activity
+      tariff:
+        label: Tariff
+        requires:
+        - tariff
+        - discom
+        - consumption
+      due_dates:
+        label: Due dates
+        requires:
+        - discom
+  UC60:
+    name: Society DG diesel and water tankers
+    kpi: Diesel / tanker overcharge stopped (Rs)
+    needs:
+      logbook:
+        label: DG log book
+        where: external
+        type: evidence
+        evidence: dg_logbook
+        why: units and litres by day
+      slips:
+        label: Water tanker slips
+        where: external
+        type: evidence
+        evidence: tanker_slips
+        why: tankers billed
+      gate:
+        label: Gate register
+        where: external
+        type: evidence
+        evidence: gate_register
+        why: tankers that entered
+    checks:
+      diesel:
+        label: Diesel
+        requires:
+        - logbook
+      tankers:
+        label: Tankers
+        requires:
+        - slips
+        - gate
+  UC61:
+    name: Society manpower billed vs present
+    kpi: Deductions for absent staff (Rs)
+    needs:
+      contracts:
+        label: Contracts and AMC register
+        where: external
+        type: evidence
+        evidence: contracts_register
+        why: headcount and rates
+      attendance:
+        label: Staff attendance
+        where: external
+        type: evidence
+        evidence: staff_attendance
+        why: staff present each day
+      ecr:
+        label: Agency PF return (ECR)
+        where: external
+        type: evidence
+        evidence: pf_ecr
+        why: UANs covered by PF
+    checks:
+      deployment:
+        label: Deployment
+        requires:
+        - contracts
+        - attendance
+      pf:
+        label: Pf
+        requires:
+        - contracts
+        - ecr
+  UC62:
+    name: Society vendor contracts and AMC
+    kpi: AMC credits and penalties (Rs)
+    needs:
+      contracts:
+        label: Contracts and AMC register
+        where: external
+        type: evidence
+        evidence: contracts_register
+        why: covered parts, visits, penalties
+      gate:
+        label: Gate register
+        where: external
+        type: evidence
+        evidence: gate_register
+        why: vendor visits
+      helpdesk:
+        label: Helpdesk tickets
+        where: external
+        type: evidence
+        evidence: helpdesk_tickets
+        why: breakdowns per asset
+      residents:
+        label: Flats and residents register
+        where: external
+        type: evidence
+        evidence: residents_register
+        why: resident contacts
+    checks:
+      amc_scope:
+        label: Amc scope
+        requires:
+        - contracts
+      visits:
+        label: Visits
+        requires:
+        - contracts
+        - gate
+      repeat_repairs:
+        label: Repeat repairs
+        requires:
+        - helpdesk
+      related_vendors:
+        label: Related vendors
+        requires:
+        - residents
+  UC63:
+    name: Society funds and fixed deposits
+    kpi: Funds segregated (Rs)
+    needs:
+      contra:
+        label: Transfers to fund accounts
+        where: tally
+        type: vouchers
+        base:
+        - Contra
+        why: money moved to the fund account
+      fd:
+        label: Fixed deposit register
+        where: external
+        type: evidence
+        evidence: fd_register
+        why: FDs per fund
+      minutes:
+        label: Committee resolutions register
+        where: external
+        type: evidence
+        evidence: mc_minutes
+        why: works approved from the sinking fund
+    checks:
+      transfers:
+        label: Transfers
+        requires:
+        - contra
+      fds:
+        label: Fds
+        requires:
+        - fd
+      capex:
+        label: Capex
+        requires:
+        - minutes
+  UC64:
+    name: Society certificates and insurance
+    kpi: Certificates current
+    needs:
+      register:
+        label: Certificates and insurance register
+        where: external
+        type: evidence
+        evidence: certificates_register
+        why: validity dates and sum insured
+      minutes:
+        label: Committee resolutions register
+        where: external
+        type: evidence
+        evidence: mc_minutes
+        why: reinstatement value
+    checks:
+      validity:
+        label: Validity
+        requires:
+        - register
+      insurance:
+        label: Insurance
+        requires:
+        - register
+        - minutes
+  UC65:
+    name: Society non-member income, GST and tax credits
+    kpi: GST / TDS exposure resolved (Rs)
+    needs:
+      receipts:
+        label: Receipts
+        where: tally
+        type: vouchers
+        base:
+        - Receipt
+        why: income received
+      bills:
+        label: Member maintenance bills
+        where: external
+        type: evidence
+        evidence: society_bills
+        why: contribution and GST per bill
+      gstr3b:
+        label: GSTR-3B summary
+        where: external
+        type: evidence
+        evidence: gstr3b_summary
+        why: exempt / taxable supplies and credit
+      form26as:
+        label: Form 26AS / AIS
+        where: external
+        type: evidence
+        evidence: form26as
+        why: TDS credits
+    checks:
+      non_member_income:
+        label: Non member income
+        requires:
+        - receipts
+      gst_limit:
+        label: Gst limit
+        requires:
+        - bills
+      common_credit:
+        label: Common credit
+        requires:
+        - gstr3b
+      tds:
+        label: Tds
+        requires:
+        - form26as
