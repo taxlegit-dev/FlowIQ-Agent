@@ -111,7 +111,9 @@ outcome_mapping:
     UC63: risk_prevented
     UC64: risk_prevented
     UC65: risk_prevented
-  precedence: [UC4, UC1, UC3, UC2, UC5, UC7, UC8, UC6, UC9, UC21, UC20, UC14, UC10, UC12, UC15, UC16, UC17, UC18, UC22, UC23, UC24, UC25, UC27, UC28, UC29, UC30, UC31, UC32, UC33, UC34, UC36, UC37, UC38, UC39, UC40, UC11, UC13, UC19, UC26, UC41, UC42, UC47, UC48, UC49, UC50, UC51, UC52, UC54, UC55, UC56, UC57, UC58, UC59, UC60, UC61, UC62, UC63, UC64, UC65]  # first wins per party+voucher (new use cases are added at the end)
+    UC66: cash_released
+    UC67: cash_released
+  precedence: [UC4, UC1, UC3, UC2, UC5, UC7, UC8, UC6, UC9, UC21, UC20, UC14, UC10, UC12, UC15, UC16, UC17, UC18, UC22, UC23, UC24, UC25, UC27, UC28, UC29, UC30, UC31, UC32, UC33, UC34, UC36, UC37, UC38, UC39, UC40, UC11, UC13, UC19, UC26, UC41, UC42, UC47, UC48, UC49, UC50, UC51, UC52, UC54, UC55, UC56, UC57, UC58, UC59, UC60, UC61, UC62, UC63, UC64, UC65, UC66, UC67]  # first wins per party+voucher (new use cases are added at the end)
   realised_definition: Tally evidence after the action (receipt, debit note, credit note reversal, reduced stock).
 followup:
   description: >-
@@ -794,6 +796,30 @@ use_cases:
     evidence_required: [FBA restock inventory report, Monthly storage fees report, Payments transactions, Seller fee schedule, Tally stock by godown]
     owner_role: finance_head
     sla_days: 2
+  UC66:
+    name: Flipkart marketplace reconciliation
+    enabled: false
+    description: "Flipkart orders, returns and payouts matched to the sales, credit notes and receipts booked to Flipkart in Tally."
+    rationale: "Marketplace sales leak through orders not invoiced, returns not reversed and payouts not received or not booked."
+    thresholds: {tolerance_pct: 2, payout_window_days: 5, min_finding_rs: 1000, party_regex: ""}
+    severity_rules: "amount band"
+    detection_logic_notes: "Flipkart connector files (or Seller Hub downloads) by month vs Tally on the Flipkart party ledgers; payouts by UTR, else amount within the window."
+    recommended_actions: [Book missing sales, Book credit notes, Book or correct receipts]
+    evidence_required: [Tally, Flipkart orders, Flipkart returns, Flipkart payments]
+    owner_role: accountant
+    sla_days: 5
+  UC67:
+    name: Sales pipeline and deals (Zoho CRM)
+    enabled: false
+    description: "Pipeline, forecast, overdue and stuck deals from the CRM, and deals won in CRM checked against the sales invoices booked in Tally."
+    rationale: "Revenue is lost when won deals are never invoiced, and forecasts mislead when deals sit past their closing date or in one stage for weeks."
+    thresholds: {won_invoice_days: 15, won_lookback_days: 180, invoice_before_days: 30, tolerance_pct: 5, stuck_days: 30, inactive_days: 21, large_deal_rs: 500000, min_finding_rs: 0, as_of: ""}
+    severity_rules: "high for won deals not invoiced; medium for partial invoicing and large inactive deals; low for overdue, stuck and incomplete deals"
+    detection_logic_notes: "CRM deals (Zoho CRM connector or exports) by stage and owner; won deals matched to the customer ledger in Tally by GSTIN, else name, and compared with the sales booked from 30 days before the win."
+    recommended_actions: [Raise the invoice, Update the deal in the CRM, Close or re-date the deal]
+    evidence_required: [Tally, CRM deals, CRM accounts]
+    owner_role: sales_owner
+    sla_days: 5
   # ---- Housing society use cases (apartment owners associations). Off by default; switched on per company (the company
   # profile proposes them when Tally looks like a society). Thresholds marked [bye-law] come from the society's bye-laws /
   # general-body decisions: defaults until the managing committee confirms them on the rules sheet. Shared settings: society: below.

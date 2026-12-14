@@ -1139,3 +1139,47 @@ use_cases:
         label: Tds
         requires:
         - form26as
+  UC66:
+    name: Flipkart marketplace reconciliation
+    kpi: Flipkart differences cleared (Rs)
+    needs:
+      sales:
+        label: Sales and receipts with Flipkart
+        where: tally
+        type: vouchers
+        base: [Sales, Receipt]
+        why: what the books show
+      flipkart:
+        label: Flipkart Seller Hub reports (connect Flipkart, or add the downloads to a folder)
+        where: external
+        type: evidence
+        evidence: flipkart_reports
+        why: orders, returns and payouts as Flipkart reports them
+    checks:
+      reconciliation:
+        label: Reconciliation
+        requires: [sales, flipkart]
+  UC67:
+    name: Sales pipeline and deals (Zoho CRM)
+    kpi: Won deals invoiced (Rs)
+    needs:
+      sales:
+        label: Sales invoices to customers
+        where: tally
+        type: vouchers
+        base: [Sales]
+        why: what was invoiced against the deals won
+      crm:
+        label: CRM deals and accounts (connect Zoho CRM, or add the exports to a folder)
+        where: external
+        type: evidence
+        evidence: crm_records
+        why: deals, stages, amounts, closing dates and owners
+    checks:
+      pipeline:
+        label: Pipeline and forecast
+        requires: [crm]
+      invoicing:
+        label: Won deals invoiced
+        requires: [sales, crm]
+

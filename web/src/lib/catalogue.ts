@@ -1,5 +1,5 @@
 /** Use-case catalogue shown in FlowIQ. The detection logic itself lives only in the engine (engine/legacy). */
-export type UseCase = { id: string; name: string; category: "O2C" | "P2P" | "R2R" | "GST" | "E-commerce" | "Housing society"; summary: string; evidence: string[]; defaultOn: boolean };
+export type UseCase = { id: string; name: string; category: "O2C" | "P2P" | "R2R" | "GST" | "E-commerce" | "Housing society" | "Sales"; summary: string; evidence: string[]; defaultOn: boolean };
 
 export const USE_CASES: UseCase[] = [
   { id: "UC1", name: "Receivables cash release and DSO", category: "O2C", summary: "Overdue customer bills, ageing and DSO; reminders with rising tone.", evidence: ["customer_emails", "party_statements", "sales_invoices"], defaultOn: true },
@@ -18,6 +18,8 @@ export const USE_CASES: UseCase[] = [
   { id: "UC51", name: "Amazon stock in unregistered states", category: "E-commerce", summary: "FBA stock in a fulfilment centre in a state where the company has no GST registration.", evidence: ["amazon_reports"], defaultOn: false },
   { id: "UC52", name: "Amazon returns provision at month end", category: "E-commerce", summary: "Provision for returns still expected on the month's Amazon sales, checked against Tally.", evidence: ["amazon_reports"], defaultOn: false },
   { id: "UC54", name: "Amazon FBA restock and storage fees", category: "E-commerce", summary: "SKUs below the reorder level at Amazon (with own-warehouse stock) and storage fees against the rate card.", evidence: ["amazon_reports"], defaultOn: false },
+  { id: "UC66", name: "Flipkart marketplace reconciliation", category: "E-commerce", summary: "Flipkart orders, returns and payouts matched to the sales, credit notes and receipts booked to Flipkart.", evidence: ["flipkart_reports", "bank_records"], defaultOn: false },
+  { id: "UC67", name: "Sales pipeline and deals (Zoho CRM)", category: "Sales", summary: "Pipeline, forecast, overdue and stuck deals from Zoho CRM, and deals won in CRM checked against the sales invoices in Tally.", evidence: ["crm_records"], defaultOn: false },
   { id: "UC10", name: "Raw-material price variance", category: "P2P", summary: "Item purchase rates compared with the item's own history and with other suppliers.", evidence: ["purchase_invoices"], defaultOn: false },
   { id: "UC11", name: "BOM-driven material reorder", category: "P2P", summary: "Open sales orders exploded through the bill of materials against stock, open POs and reorder levels.", evidence: ["bom", "reorder_levels", "orders_dispatch"], defaultOn: false },
   { id: "UC12", name: "Excess / emergency purchasing", category: "P2P", summary: "Purchases that push stock above the planned cover, and unplanned purchases without a PO at a premium.", evidence: ["purchase_invoices", "purchase_orders_grn"], defaultOn: false },
@@ -92,6 +94,8 @@ export const EVIDENCE_LABELS: Record<string, string> = {
   payroll_register: "Payroll register",
   tds_return: "TDS return summary (24Q / 26Q)",
   close_checklist: "Month-end close checklist",
+  flipkart_reports: "Flipkart Seller Hub reports (connect Flipkart, or a folder)",
+  crm_records: "CRM deals and accounts (connect Zoho CRM, or a folder of exports)",
   society_payments: "Resident app / ERP payments report", gateway_settlement: "Payment-gateway settlement report",
   residents_register: "Flats and residents register", flat_register: "Flat register (super area)", society_bills: "Member maintenance bills",
   member_dues_register: "Member dues report", move_register: "Move-in / move-out register", amenity_bookings: "Amenity bookings",

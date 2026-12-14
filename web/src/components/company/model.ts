@@ -34,7 +34,17 @@ export type Overview = {
 };
 export type Workspace = { overview: Overview; findings: Finding[]; actions: Action[]; rule_suggestions: { finding_id: string; suggestion: string }[];
   owner_pending: { finding_id: string; decision: string; reason: string; by: string; at: string }[]; sync: { last_good_run_id?: string | null; as_of?: string | null; last_success?: string | null; books_as_of?: string | null; latest_voucher_date?: string | null };
-  team?: TeamRole[]; reporting_date_basis?: string; figures?: Figures; daily?: Day[]; documents?: Documents };
+  team?: TeamRole[]; reporting_date_basis?: string; figures?: Figures; daily?: Day[]; documents?: Documents; sales_pipeline?: SalesPipeline | null };
+
+/** The CRM pipeline (UC67, reports/sales_pipeline.json): deals by stage and owner, forecast against Tally sales, data quality. */
+export type SalesPipeline = { as_of: string; books_as_of: string; generated_at: string;
+  totals: { open_deals: number; open_value: number; weighted_value: number; won_value_12m: number; lost_value_12m: number; win_rate_pct: number | null;
+    avg_cycle_days: number | null; overdue_deals: number; overdue_value: number; stuck_deals: number; stuck_value: number };
+  by_stage: { stage: string; deals: number; value: number; weighted: number }[];
+  by_owner: { owner: string; open_deals: number; open_value: number; weighted: number; overdue: number; stuck: number; won_value_12m: number }[];
+  forecast: { month: string; pipeline: number; weighted: number; won: number; tally_sales: number | null }[];
+  data_quality: { deals: number; no_amount: number; no_closing_date: number; no_account: number; converted_currency?: number; accounts: number; accounts_matched: number; accounts_unmatched: string[] };
+  won_not_invoiced: { party: string; amount: number; title: string }[] };
 
 export const TYPE_LABEL: Record<string, string> = {
   dues_review: "Pooled-dues review", reminder: "Customer reminder", allocation_request: "Receipt matching task", route_dispute: "Dispute routing",
@@ -49,7 +59,7 @@ export const TYPE_LABEL: Record<string, string> = {
 };
 export const typeLabel = (t: string) => TYPE_LABEL[t] ?? String(t || "Action").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-export const AREA: Record<string, string> = { O2C: "Receivables", P2P: "Payables & purchase", R2R: "Close & reporting", GST: "GST", "E-commerce": "Marketplace", "Housing society": "Housing society" };
+export const AREA: Record<string, string> = { O2C: "Receivables", P2P: "Payables & purchase", R2R: "Close & reporting", GST: "GST", "E-commerce": "Marketplace", "Housing society": "Housing society", Sales: "Sales pipeline" };
 export const SEVS = ["critical", "high", "medium", "low"] as const;
 
 export const N = (x: unknown) => { const v = Number(x); return Number.isFinite(v) ? v : 0; };
@@ -106,11 +116,12 @@ export const GROUPS: { key: string; label: string; ucs: string[]; icon: "receipt
   { key: "tax", label: "TDS & payroll", ucs: ["UC17", "UC39"], icon: "users" },
   { key: "inv", label: "Inventory & costing", ucs: ["UC28", "UC29", "UC30", "UC31", "UC32"], icon: "layout" },
   { key: "close", label: "Close & reporting", ucs: ["UC25", "UC26", "UC27", "UC33", "UC34", "UC36", "UC37", "UC40", "UC41", "UC42"], icon: "report" },
-  { key: "mkt", label: "Marketplace", ucs: ["UC9", "UC47", "UC48", "UC49", "UC50", "UC51", "UC52", "UC54"], icon: "bar" },
+  { key: "mkt", label: "Marketplace", ucs: ["UC9", "UC47", "UC48", "UC49", "UC50", "UC51", "UC52", "UC54", "UC66"], icon: "bar" },
+  { key: "sales", label: "Sales pipeline", ucs: ["UC67"], icon: "bar" },
   { key: "soc", label: "Housing society", ucs: ["UC55", "UC56", "UC57", "UC58", "UC59", "UC60", "UC61", "UC62", "UC63", "UC64", "UC65"], icon: "users" },
 ];
 /** One colour per business area (avatars, the exposure map): the same on every screen. */
-export const AREA_HUE: Record<string, string> = { rec: "#0F6B5B", pay: "#3B5FC0", gst: "#A0661A", proc: "#6A55A8", tax: "#B0476A", inv: "#4E7D2A", close: "#4B5563", mkt: "#C0563A", soc: "#2F6F8F", more: "#6B7280" };
+export const AREA_HUE: Record<string, string> = { rec: "#0F6B5B", pay: "#3B5FC0", gst: "#A0661A", proc: "#6A55A8", tax: "#B0476A", inv: "#4E7D2A", close: "#4B5563", mkt: "#C0563A", soc: "#2F6F8F", sales: "#1F7A8C", more: "#6B7280" };
 export const areaHue = (uc: string) => AREA_HUE[groupOf(uc)] ?? AREA_HUE.more!;
 export const daysOpen = (d?: string) => { const t = Date.parse(String(d ?? "").slice(0, 10)); return Number.isFinite(t) ? Math.max(0, Math.round((Date.now() - t) / 864e5)) : null; };
 export const groupOf = (uc: string) => GROUPS.find((g) => g.ucs.includes(uc))?.key ?? "more";

@@ -25,7 +25,7 @@ from .settings import LEGACY, SETTINGS
 
 log = logging.getLogger("flowiq.runner")
 REVIEWER = "FlowIQ Review"
-RESULT_DIRS = ("findings", "review", "actions", "outcomes", "history", "profile", "reports", "comms", "evidence/intake")
+RESULT_DIRS = ("findings", "review", "actions", "outcomes", "history", "profile", "reports", "comms", "evidence/intake", "connectors")
 RESULT_FILES = ("evidence/evidence_index.csv", "evidence/sources_status.json", "state/data_inventory.json", "state/penalty_review.json")
 
 
@@ -237,6 +237,7 @@ def run_job(req: JobRequest, claude: Claude | None = None) -> dict:
         _record(tree, cid, [d for d in owner_list if d.get("decision") in ("keep", "drop")], "Owner", "owner_applied")
         owner.unlink(missing_ok=True)
         steps["evidence"] = _step(tree, cid, "evidence")
+        steps["connections"] = _connections(tree, cid)
         steps["review_list"] = _step(tree, cid, "review")
 
         pending = _json(tree / "companies" / cid / "review" / "pending_review.json", {}).get("findings", [])
@@ -286,7 +287,8 @@ def run_job(req: JobRequest, claude: Claude | None = None) -> dict:
         put = httpx.put(req.result_url, content=out, headers={"Content-Type": "application/octet-stream"}, timeout=120)
         if put.status_code not in (200, 204):
             raise JobError(f"result upload failed (HTTP {put.status_code})")
-        return {"job_id": req.job_id, "status": "ok", "steps": steps, "summary": {**_summary(tree, cid, rv, len(owner_list)), **_docs(intake)},
+        return {"job_id": req.job_id, "status": "ok", "steps": steps,
+                "summary": {**_summary(tree, cid, rv, len(owner_list)), **_docs(intake), "connector_suggestions": _suggestions(tree, cid)},
                 "seconds": round(time.time() - started, 1), "result_bytes": len(out)}
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -349,6 +351,31 @@ def _evidence_only(req: JobRequest, tree: Path, cid: str, key: bytes, aad: bytes
 def _docs(intake: dict) -> dict:
     """Counts only, for the run summary."""
     return {f"documents_{k}": int(intake.get(k) or 0) for k in ("accepted", "review", "held", "unsupported", "pending", "read")} if "files" in intake else {}
+
+
+def _connections(tree: Path, cid: str) -> str:
+    """Which third-party connections would complete this company's analysis (config/connectors.yaml). Never fatal."""
+    try:
+        p = _py(tree, "scripts/connector_suggest.py", cid, timeout=300)
+    except subprocess.TimeoutExpired:
+        return "timeout"
+    if p.returncode != 0:
+        log.warning("connector suggestions failed: %s", (p.stderr or "")[-300:])
+        return "failed"
+    return "ok"
+
+
+def _suggestions(tree: Path, cid: str) -> list[dict]:
+    """Counts only (no names, no amounts) - the full reasons stay on the PC (companies/<id>/connectors/suggestions.json)."""
+    res = _json(tree / "companies" / cid / "connectors" / "suggestions.json", {})
+    out = []
+    for s in res.get("suggestions", [])[:10]:
+        sig = s.get("signals") or {}
+        out.append({"connector": str(s.get("connector", ""))[:40], "strength": s.get("strength", ""), "vouchers": int(sig.get("vouchers", 0) or 0),
+                    "months_without_gstr2b": len(sig.get("months_without_gstr2b") or []),
+                    "use_cases": [u for u in (s.get("use_cases") or []) if isinstance(u, str)][:20],
+                    "blocked_use_cases": [u for u in (s.get("blocked_use_cases") or []) if isinstance(u, str)][:20]})
+    return out
 
 
 def _summary(tree: Path, cid: str, rv, owner_applied: int) -> dict:

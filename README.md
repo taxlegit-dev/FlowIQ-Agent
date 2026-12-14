@@ -9,11 +9,16 @@ until a person approves it. This repository moves the Claude Cowork automation t
 | `web/` | FlowIQ web app and backend APIs (Next.js 15, TypeScript, Postgres) | Vercel project 1 |
 | `engine/` | Processing engine: existing use-case scripts (`engine/legacy`, unchanged) + Claude judgement layer (Python, FastAPI) | Vercel project 2 (or a container) |
 | `agent/` | FlowIQ Desktop Agent for Windows: TallyPrime connection (local / server), sync, local encrypted store | Signed installer on each client PC / Tally server |
-| `docs/` | `ARCHITECTURE.md` (component roles), `CLAUDE_TASKS.md` (every Claude task, prompt, output, gate), `TALLY_CONNECTION.md`, `DEPLOY.md`, `SECURITY.md` | — |
+| `docs/` | `ARCHITECTURE.md` (component roles), `CLAUDE_TASKS.md` (every Claude task, prompt, output, gate), `TALLY_CONNECTION.md`, `CONNECTORS.md` (Amazon, Flipkart, GST Portal), `DEPLOY.md`, `SECURITY.md` | — |
 
 **Data rule:** Tally data, findings, actions, evidence and reports are stored only on the client's system. Each run sends
 an encrypted bundle to the engine, which processes it in a temporary folder and returns encrypted results; FlowIQ's
 database holds accounts, configuration and run counts only.
+
+**Connectors:** Amazon Seller Central, Flipkart Seller Hub and the GST Portal (through a GST Suvidha Provider) are suggested
+when the company's Tally data shows they would complete an analysis, and connected by the owner in the FlowIQ agent on the PC
+(setup page > Connections: *Sign in with FlowIQ* or the company's own app keys). The sign-in is kept encrypted on that PC and the
+data is fetched there like Tally; the server stores no sign-in and shows only each connection's status (`docs/CONNECTORS.md`).
 
 **IP rule:** use-case scripts, rules, prompts and report builders live only in `engine/`. The agent contains only the
 Tally connector and storage scripts.
@@ -31,7 +36,7 @@ cd agent && pip install -r requirements-dev.txt && pytest
 ```
 
 ## Not yet included (planned next)
-- Gmail, Google Drive and Microsoft 365 data-source connectors (need Google / Microsoft app verification). Available now: local and network folders through the agent, and email replies through Brevo inbound parsing.
+- Gmail, Google Drive and Microsoft 365 data-source connectors (need Google / Microsoft app verification). Available now: local and network folders through the agent, Amazon / Flipkart / GST Portal connectors (`docs/CONNECTORS.md`; each needs its platform app or GSP account set up once), and email replies through Brevo inbound parsing.
 - Column-mapping (Claude task 5) is available as an engine endpoint but not yet wired into source setup screens.
 - Password reset by email, billing / subscription payments, and the in-app "Ask FlowIQ" assistant.
 - Message Batches API for large nightly reviews (reviews run in real time, in parallel, within the run's time budget; anything not reviewed stays held for the next run).

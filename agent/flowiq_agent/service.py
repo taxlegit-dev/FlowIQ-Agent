@@ -8,7 +8,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import __version__, jobs, local, relay, secure_store, sources, tally, workspace
+from . import __version__, connectors, jobs, local, relay, secure_store, sources, tally, workspace
 from .api import Api, ApiError
 
 log = logging.getLogger("flowiq.agent")
@@ -27,6 +27,8 @@ class Agent:
         self.ev_force = False
         self._ev_seen: dict[str, str] = {}         # company -> last folder state seen (for the "stayed the same" check)
         self._ev_sent: dict[str, tuple[str, float]] = {}   # company -> (state requested, when)
+        self._cx_sent = ""                         # connections status last sent to FlowIQ
+        self.fetching: dict[str, str] = {}         # company -> "running" | message of the last "Fetch now" (setup page)
         local.set_notifier(self._notify_changed)
 
     def _notify_changed(self, company_key: str, what: str) -> None:
@@ -71,6 +73,35 @@ class Agent:
                            "tally_write": c["company_key"] in workspace.tally_write_enabled()} for c in s.get("companies", [])],
             "sources": [{"company_key": k, "kind": "folder", "label": x["label"]} for k, v in s.get("sources", {}).items() for x in v],
         })
+        sig = connectors.signature()
+        if sig != self._cx_sent:                   # a connection was added, removed or changed status on this PC
+            connectors.report(client, self.companies())
+            self._cx_sent = sig
+
+    # -- connections (setup page) -----------------------------------------------------------------------------------
+    def fetch_connectors(self, cid: str, providers: list[str] | None = None) -> None:
+        """Fetch now, in the background: the connected accounts' new data, then ask FlowIQ to read it (no Tally fetch)."""
+        if self.fetching.get(cid) == "running":
+            return
+        self.fetching[cid] = "running"
+
+        def job():
+            client = self.client()
+            try:
+                res = connectors.run_all(client, cid, providers)
+                bad = [r for r in res if not r["ok"]]
+                n = sum(r["files"] for r in res)
+                self.fetching[cid] = (f"Fetched {n} file(s)." if not bad else f"{len(bad)} of {len(res)} could not fetch - see below.")
+                if client:
+                    connectors.report(client, self.companies())
+                    self._cx_sent = connectors.signature()
+                    if n:
+                        client.call("POST", "/api/agent/evidence", {"company_key": cid}, retries=1)
+                        self.fetching[cid] += " FlowIQ reads the new files now."
+            except Exception as e:
+                log.exception("fetch now failed")
+                self.fetching[cid] = f"Fetch failed ({type(e).__name__}); see the agent log."
+        threading.Thread(target=job, daemon=True, name="fetch-now").start()
 
     def _relay_one(self, client: Api, req: dict) -> None:
         if req.get("kind") == "wake":
@@ -139,7 +170,8 @@ class Agent:
             ids = sources.changed(cid, lst, ev)
             listed = {x.get("id") for x in jobs._read(ev / "_sources" / "sources.json", {}).get("sources", [])}
             ids += [x["id"] for x in sources.with_ids(cid, lst) if x["id"] not in listed]          # a folder added in setup
-            gone = bool(listed - {x["id"] for x in sources.with_ids(cid, lst)})                    # a folder removed in setup
+            known = {x["id"] for x in sources.with_ids(cid, lst)} | {x["id"] for x in connectors.folder_sources(cid)}
+            gone = bool(listed - known)                                                            # a folder (or connection) removed in setup
             if not ids and not gone:
                 self._ev_seen.pop(cid, None)
                 continue

@@ -27,6 +27,22 @@ const schema = z.object({
   SMARTPING_CAMPAIGN: z.string().default(""),
   SMARTPING_DESTINATION_FORMAT: z.enum(["91XXXXXXXXXX", "10digit"]).default("91XXXXXXXXXX"),
   SIGNUP_ENABLED: z.enum(["true", "false"]).default("true"),
+  // ---- third-party connectors (lib/connectors). Blank = that connector shows "not set up on this FlowIQ server".
+  AMAZON_SPAPI_APP_ID: z.string().default(""),            // Seller Central > Develop Apps > the app's ID (amzn1.sp.solution....)
+  AMAZON_LWA_CLIENT_ID: z.string().default(""),           // Login with Amazon client id / secret of that app
+  AMAZON_LWA_CLIENT_SECRET: z.string().default(""),
+  AMAZON_SPAPI_REGION: z.enum(["eu", "na", "fe"]).default("eu"),   // India (Amazon.in) is in the EU region
+  AMAZON_SELLER_CENTRAL_URL: z.string().url().default("https://sellercentral.amazon.in"),
+  AMAZON_SPAPI_DRAFT: z.enum(["true", "false"]).default("true"),   // true while the app is not yet published (adds version=beta)
+  FLIPKART_CLIENT_ID: z.string().default(""),             // Flipkart Seller APIs > the application's id / secret
+  FLIPKART_CLIENT_SECRET: z.string().default(""),
+  FLIPKART_API_BASE: z.string().url().default("https://api.flipkart.net"),
+  ZOHO_CLIENT_ID: z.string().default(""),                 // Zoho API Console > server-based client (Multi-DC on) for "Sign in with FlowIQ"
+  ZOHO_CLIENT_SECRET: z.string().default(""),
+  GSP_PROVIDER: z.string().default(""),                   // name of the GST Suvidha Provider (lib/connectors/gst.ts adapters)
+  GSP_BASE_URL: z.string().default(""),
+  GSP_CLIENT_ID: z.string().default(""),
+  GSP_CLIENT_SECRET: z.string().default(""),
 });
 
 let cached: z.infer<typeof schema> | null = null;

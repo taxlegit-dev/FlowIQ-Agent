@@ -4,6 +4,7 @@ import { can, requireUser } from "@/lib/auth";
 import { USE_CASES } from "@/lib/catalogue";
 import { db } from "@/lib/db";
 import { CompanyClient } from "@/components/CompanyClient";
+import { SuggestionBanner } from "@/components/connections/SuggestionBanner";
 
 export default async function Company({ params }: { params: Promise<{ id: string }> }) {
   const u = await requireUser();
@@ -22,8 +23,11 @@ export default async function Company({ params }: { params: Promise<{ id: string
     select review_min_confidence::float8 as min_confidence, review_drop_amount::float8 as drop_amount from tenants where id = ${u.tenant_id}`;
   const active = Object.fromEntries(ucs.map((x) => [x.uc_id, x.active]));
   return (
-    <CompanyClient company={c} jobs={jobs} role={u.role} canApprove={can(u, "checker")} isOwner={can(u, "owner")}
-      useCases={USE_CASES.map((x) => ({ ...x, active: !!active[x.id] }))}
-      policy={t ?? { min_confidence: 0.7, drop_amount: 100000 }} />
+    <>
+      <SuggestionBanner companyId={c.id} tenantId={u.tenant_id} />
+      <CompanyClient company={c} jobs={jobs} role={u.role} canApprove={can(u, "checker")} isOwner={can(u, "owner")}
+        useCases={USE_CASES.map((x) => ({ ...x, active: !!active[x.id] }))}
+        policy={t ?? { min_confidence: 0.7, drop_amount: 100000 }} />
+    </>
   );
 }

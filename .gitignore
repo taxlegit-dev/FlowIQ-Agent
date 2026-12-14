@@ -16,3 +16,4 @@ dist/
 agent/flowiq_agent/legacy/
 .vercel
 .DS_Store
+config.bat
