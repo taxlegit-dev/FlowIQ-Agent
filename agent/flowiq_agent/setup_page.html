@@ -23,6 +23,12 @@
   .pick{display:flex;gap:8px;align-items:center} .pick input{flex:1} .pick button{margin-top:0;white-space:nowrap}
   h3.sub{font-size:14px;margin:20px 0 4px} td .mute{display:block}
   .warn{background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:10px;margin-top:10px;font-size:13px}
+  .cx{border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px} .cx h4{margin:0;font-size:15px;display:flex;gap:8px;align-items:center}
+  .pill{font-size:12px;font-weight:600;border-radius:999px;padding:2px 8px;background:#F3F4F6;color:var(--mute)}
+  .pill.ok{background:#DCFCE7;color:var(--green)} .pill.err{background:#FEE2E2;color:var(--red)} .pill.sug{background:#FEF3C7;color:#92400E}
+  .sugg{background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:10px;margin-top:8px;font-size:13px}
+  .acts{display:flex;gap:8px;flex-wrap:wrap} .acts button{margin-top:8px} .form{border-top:1px dashed var(--line);margin-top:10px;padding-top:6px}
+  input[type=password]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}
 </style>
 </head>
 <body>
@@ -79,6 +85,16 @@
     <table><thead><tr><th>Company</th><th>Name</th><th>Folder</th><th>Status</th><th></th></tr></thead><tbody id="srcList"></tbody></table>
     <div id="srcEmpty" class="mute">No folders added yet.</div>
   </section>
+
+  <section id="cxSec"><h2>4. Marketplaces and government portals</h2>
+    <div class="mute">FlowIQ reads Tally first. When the books show a company sells on Amazon or Flipkart, or carries GST credit
+      without GSTR-2B, it suggests connecting that platform here. Sign-ins are kept encrypted on this PC (only this Windows user
+      can open them) and the platform's data is fetched by this agent and stays on this PC, like the Tally data.
+      <b>Sign in with FlowIQ</b> uses FlowIQ's registered app: FlowIQ only renews the access, it keeps no sign-in or data.
+      <b>Use my own app</b> uses the company's own keys: FlowIQ's server is not involved at all.</div>
+    <label for="cxCo">Company</label><select id="cxCo"></select>
+    <div id="cxList"></div>
+  </section>
 </main>
 <script>
 const T = new URLSearchParams(location.hash.slice(1)).get("t") || sessionStorage.getItem("t") || "";
@@ -112,7 +128,111 @@ async function load() {
     const td = el("td"); td.append(b); tr.append(td); rows.push(tr); }
   $("srcEmpty").hidden = rows.length > 0;
   $("srcList").replaceChildren(...rows);
+  const co = $("cxCo"), had = co.value;
+  co.replaceChildren(...(S.companies || []).map(c => { const o = el("option", c.tally_name); o.value = c.company_key; return o; }));
+  if (had && [...co.options].some(o => o.value === had)) co.value = had;
+  if (!cxOpen) renderCx();
 }
+
+/* ---- 4. connections --------------------------------------------------------------------------------------------- */
+let cxOpen = null;                       // a connect form being filled in: the list is not redrawn under the owner's typing
+const fmtT = t => t ? t.replace("T", " ").slice(0, 16) : "";
+function btn(text, cls, fn) { const b = el("button", text, cls); b.type = "button"; b.onclick = fn; return b; }
+function field(f) { const w = el("div"); const l = el("label", f.label); let i;
+  if (f.options) { i = el("select"); for (const [v, t] of f.options) { const o = el("option", t); o.value = v; i.append(o); } }
+  else { i = el("input"); i.type = f.secret ? "password" : "text"; i.autocomplete = "off"; i.spellcheck = false; }
+  i.dataset.key = f.key; w.append(l, i); return w; }
+function values(box) { const o = {}; box.querySelectorAll("input[data-key], select[data-key]").forEach(i => o[i.dataset.key] = i.value); return o; }
+async function cxCall(path, body, box, okText) {
+  try { await api(path, body); cxOpen = null; if (okText) flash = okText; await load(); }
+  catch (e) { msg(box, e.message, false); }
+}
+let flash = "";
+function renderCx() {
+  const C = S.connectors || {}, cid = $("cxCo").value, box = $("cxList"); box.replaceChildren();
+  if (!cid) { box.append(el("p", "Save the Tally connection and companies first (step 2).", "mute")); return; }
+  const co = (C.companies || {})[cid] || {accounts: {}, suggestions: [], signins: {}};
+  if (flash) { box.append(el("p", flash, "ok")); flash = ""; }
+  if (co.fetching) box.append(el("p", co.fetching === "running" ? "Fetching the connected accounts' data on this PC…" : co.fetching, co.fetching === "running" ? "mute" : "ok"));
+  if (!co.suggestions.length && !Object.keys(co.accounts).length)
+    box.append(el("p", co.suggested_at ? "FlowIQ found nothing in this company's books that needs a connection. You can still connect any platform below."
+                                         : "FlowIQ suggests connections after the company's first run. You can connect any platform now.", "mute"));
+  for (const [pid, d] of Object.entries(C.catalog || {})) box.append(card(cid, pid, d, co, C.can_flowiq));
+}
+function card(cid, pid, d, co, canFlowiq) {
+  const a = co.accounts[pid], sg = co.suggestions.find(x => x.connector === pid), si = co.signins[pid];
+  const w = el("div", null, "cx"), h = el("h4", d.name);
+  const live = a && a.status !== "expired";
+  h.append(a ? el("span", a.status === "connected" ? "connected" : a.status === "expired" ? "sign-in expired" : "last fetch failed", "pill " + (a.status === "connected" ? "ok" : "err"))
+             : sg ? el("span", sg.strength === "recommended" ? "suggested" : "optional", "pill sug") : el("span", "not needed so far", "pill"));
+  w.append(h);
+  if (a) { w.append(el("div", `${a.account_label} · ${a.mode === "own" ? "own app" : "signed in with FlowIQ"} · ${a.last_fetch_at ? "fetched " + fmtT(a.last_fetch_at) + (a.last_files ? ` (${a.last_files} files)` : "") : "not fetched yet"}`
+                       + (a.options && a.options.session_expires_at ? ` · session until ${fmtT(a.options.session_expires_at)}` : ""), "mute"));
+           if (a.last_error) w.append(el("div", a.last_error, "err")); }
+  if (sg && !live) { const s = el("div", sg.reason, "sugg");
+    if ((sg.blocked_use_cases || []).length) s.append(el("div", "Waiting for this data: " + sg.blocked_use_cases.join(", ")));
+    if ((sg.use_cases_to_switch_on || []).length) s.append(el("div", "Checks it feeds that are off: " + sg.use_cases_to_switch_on.join(", ") + " (switch them on in FlowIQ > the company > Use cases)."));
+    w.append(s); }
+  else w.append(el("div", d.benefit, "mute"));
+  w.append(el("div", "Adds: " + d.adds.join(", ") + ". Checks: " + d.use_cases.join(", ") + ".", "mute"));
+  for (const n of d.notes || []) w.append(el("div", n, "mute"));
+  if (!live) w.append(el("div", "Without connecting: " + d.manual, "mute"));
+  const acts = el("div", null, "acts"), out = el("div"); w.append(acts);
+  if (si && si.status === "waiting") {
+    out.append(el("p", `Finish signing in on the ${d.short} page that opened in your browser. This page updates when it is done.`, "mute"));
+    const l = el("a", "Open the sign-in page again"); l.href = si.url; l.target = "_blank"; l.rel = "noopener noreferrer"; out.append(l);
+  } else if (si && si.status === "failed") out.append(el("p", si.error, "err"));
+  if (live) {
+    acts.append(btn("Fetch now", "", async () => cxCall("/api/connectors/fetch", {company_key: cid, provider: pid}, out, "")));
+    acts.append(btn("Disconnect", "ghost", async () => { if (confirm(`Disconnect ${d.short}? The sign-in is deleted from this PC and FlowIQ stops fetching. Files already fetched stay on this PC. To withdraw the permission on ${d.short} too, remove the app there.`))
+      cxCall("/api/connectors/disconnect", {company_key: cid, provider: pid}, out, `${d.short} disconnected.`); }));
+  } else if (d.kind === "oauth") {
+    if (canFlowiq) acts.append(btn(a ? "Sign in again with FlowIQ" : "Sign in with FlowIQ", "", async () => {
+      try { await api("/api/connectors/signin", {company_key: cid, provider: pid}); await load(); } catch (e) { msg(out, e.message, false); } }));
+    acts.append(btn("Use my own app", "ghost", () => { cxOpen = pid; out.replaceChildren(ownForm(cid, pid, d, out)); }));
+    if (a) acts.append(btn("Remove", "ghost", () => cxCall("/api/connectors/disconnect", {company_key: cid, provider: pid}, out, "Removed.")));
+  } else {
+    acts.append(btn(a ? "Verify a new OTP" : "Connect with OTP", "", () => { cxOpen = pid; out.replaceChildren(gstForm(cid, d, co, canFlowiq, a, out)); }));
+    if (a) acts.append(btn("Remove", "ghost", () => cxCall("/api/connectors/disconnect", {company_key: cid, provider: pid}, out, "Removed.")));
+  }
+  w.append(out);
+  return w;
+}
+function ownForm(cid, pid, d, out) {
+  const f = el("div", null, "form"); f.append(el("b", d.own.title), el("div", d.own.help, "mute"));
+  d.own.fields.forEach(x => f.append(field(x)));
+  const m = el("div"); f.append(el("div", null, "acts"));
+  f.lastChild.append(btn("Check and connect", "", async () => cxCall("/api/connectors/own", {company_key: cid, provider: pid, fields: values(f)}, m, `${d.short} connected - fetching its data now.`)),
+                     btn("Cancel", "ghost", () => { cxOpen = null; renderCx(); }));
+  f.append(m); return f;
+}
+function gstForm(cid, d, co, canFlowiq, a, out) {
+  const f = el("div", null, "form"), m = el("div");
+  const radio = el("div", null, "radio"); let mode = canFlowiq ? "flowiq" : "own";
+  const own = el("div"); own.append(el("div", d.own.help, "mute")); d.own.fields.forEach(x => own.append(field(x)));
+  for (const [v, t] of [["flowiq", "FlowIQ's GST Suvidha Provider"], ["own", "My own GSP account"]]) {
+    if (v === "flowiq" && !canFlowiq) continue;
+    const l = el("label"), r = el("input"); r.type = "radio"; r.name = "gspmode"; r.value = v; r.checked = v === mode;
+    r.onchange = () => { mode = v; own.hidden = v !== "own"; }; l.append(r, document.createTextNode(" " + t)); radio.append(l); }
+  own.hidden = mode !== "own";
+  const g = field({key: "gstin", label: "GSTIN"}), u = field({key: "username", label: "GST Portal user name"});
+  if (a && a.options && a.options.gstin) g.querySelector("input").value = a.options.gstin;
+  f.append(radio, own, g, u);
+  const otp = el("div"); otp.hidden = true; const oi = field({key: "otp", label: "OTP sent by the GST Portal"}); oi.querySelector("input").inputMode = "numeric"; otp.append(oi);
+  const acts = el("div", null, "acts");
+  const req = btn("Request OTP", "", async () => {
+    try { const v = values(f); await api("/api/connectors/gst/otp", {company_key: cid, mode, gstin: v.gstin, username: v.username, fields: mode === "own" ? v : {}});
+      otp.hidden = false; req.hidden = true; ver.hidden = false; msg(m, "The GST Portal sent an OTP to the registered mobile / e-mail.", true); }
+    catch (e) { msg(m, e.message, false); } });
+  const ver = btn("Verify and connect", "", async () => cxCall("/api/connectors/gst/verify", {company_key: cid, otp: values(otp).otp}, m, "GST Portal connected - fetching the returns now."));
+  ver.hidden = true;
+  acts.append(req, ver, btn("Cancel", "ghost", () => { cxOpen = null; renderCx(); }));
+  f.append(el("div", "Enable API access once on the GST Portal first: Profile > Manage API Access.", "mute"), otp, acts, m);
+  return f;
+}
+$("cxCo").onchange = () => { cxOpen = null; renderCx(); };
+setInterval(() => { const co = ((S.connectors || {}).companies || {})[$("cxCo").value] || {};
+  if (!cxOpen && (co.fetching === "running" || Object.values(co.signins || {}).some(x => x.status === "waiting"))) load(); }, 3000);
 function showPair(p) {
   $("pairInfo").replaceChildren(el("p", "Approve this computer in FlowIQ (a browser tab has opened) with this code:"), el("div", p.user_code, "code"), el("p", p.verification_uri, "mute"));
 }

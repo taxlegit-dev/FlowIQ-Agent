@@ -158,6 +158,7 @@ def workspace_view(cid: str, base: Path) -> dict:
     return {"overview": overview(cid, base), "findings": rows, "rule_suggestions": no.get("rule_suggestions", []),
             "actions": acts, "owner_pending": list(owner.values()), "team": team_get(cid)["roles"], "reporting_date_basis": team_get(cid)["reporting_date"],
             "figures": _j(base / "outcomes" / "overview.json", {}), "daily": daily, "documents": documents_view(base),
+            "sales_pipeline": _j(base / "reports" / "sales_pipeline.json", None),
             "sync": {"last_good_run_id": sync.get("last_good_run_id"), "last_success": sync.get("last_good_sync"), "as_of": no.get("as_of"),
                      "books_as_of": sync.get("books_as_of"), "latest_voucher_date": sync.get("latest_voucher_date")}}
 

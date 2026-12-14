@@ -7,6 +7,7 @@ import { RulesTab } from "../RulesTab";
 import { Icon } from "../shell/Icon";
 import { GROUPS, JOB_LABEL, N, UC_SHORT, fmtD, money, type Action, type DocItem, type Workspace } from "./model";
 import { Hub, hubStage, live } from "./Hub";
+import { SalesPanel } from "./Sales";
 import { EV_LABEL, RecheckApplicability, ReportsView, TeamEditor, UseCasesView, missingText, type Job, type Props } from "./parts";
 
 const runType = (j: Job) => j.mode === "actions" ? "Decision applied" : j.mode === "evidence" ? "Documents read" : j.mode === "recheck" || j.sync === false ? "Re-check" : j.mode === "daily" ? "Daily sync" : j.mode === "profile" ? "Applicability" : "Sync";
@@ -57,6 +58,8 @@ export function AreaView({ k, sub, setSub, ws, p, ucName, open, seg, setSeg }: {
         <div><span>Achieved - confirmed in Tally</span><b style={{ color: "var(--ok)" }}>{money(A.reduce((s, a) => s + N(a.status === "Closed" ? a.realised : a.realised_so_far), 0))}</b></div>
       </div>
       <Hub A={ws.actions} seg={seg} setSeg={setSeg} ucName={label} open={open} only={cur ? [cur] : g.ucs} />
+      {k === "sales" && (ws.sales_pipeline ? <SalesPanel sp={ws.sales_pipeline} />
+        : <p className="hint">The pipeline appears here after the first run with Zoho CRM connected (FlowIQ Agent &gt; Connections) and the Sales pipeline check switched on.</p>)}
     </section>
   );
 }

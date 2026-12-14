@@ -1,5 +1,5 @@
 """Local setup page (http://127.0.0.1:47321): pair with FlowIQ, connect TallyPrime (local or server mode), pick companies,
-add folders. Bound to loopback only; every API call needs the per-session token, and Host / Origin are checked so other
+add folders, and connect marketplaces / the GST Portal (sign-ins kept encrypted on this PC). Bound to loopback only; every API call needs the per-session token, and Host / Origin are checked so other
 websites cannot drive it (CSRF / DNS rebinding)."""
 from __future__ import annotations
 
@@ -16,7 +16,10 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import secure_store, sources, tally, workspace
+from . import connectors, secure_store, sources, tally, workspace
+from .connectors import accounts, auth
+from .connectors.base import ConnectorError
+from .connectors.catalog import CATALOG
 from .api import Api, ApiError, check_base_url
 
 log = logging.getLogger("flowiq.setup")
@@ -77,6 +80,8 @@ class Setup:
     def __init__(self, agent):
         self.agent, self.token = agent, secrets.token_urlsafe(32)
         self.pairing: dict = {}
+        self.signins: dict[str, dict] = {}         # "<company>/<connector>" -> {status, url, error} ("Sign in with FlowIQ" in progress)
+        self.gst_pending: dict[str, dict] = {}     # company -> GST OTP requested, waiting for the code (memory only)
 
     # -- actions ---------------------------------------------------------------------------------------------------
     def state(self, _):
@@ -86,7 +91,119 @@ class Setup:
                 "tally": s.get("tally"), "last_probe": self.agent.last_probe,
                 "companies": [dict(c, tally_write=c["company_key"] in workspace.tally_write_enabled()) for c in s.get("companies", [])],
                 "sources": {cid: [dict(x, **sources.status(cid, x["id"], workspace.company_dir(cid) / "evidence")) for x in sources.with_ids(cid, lst)]
-                            for cid, lst in s.get("sources", {}).items()}}
+                            for cid, lst in s.get("sources", {}).items()},
+                "connectors": self._connectors_state(s)}
+
+    # -- connections (marketplaces, GST Portal) ----------------------------------------------------------------------
+    def _connectors_state(self, s: dict) -> dict:
+        """Catalogue, each company's connected accounts (never a sign-in) and the engine's suggestions for it."""
+        out = {}
+        for c in s.get("companies", []):
+            cid = c["company_key"]
+            sug = connectors.suggestions(cid)
+            out[cid] = {"accounts": {pid: accounts.public(r) for pid, r in accounts.records(cid).items()},
+                        "suggestions": [{k: x.get(k) for k in ("connector", "strength", "reason", "use_cases_to_switch_on", "blocked_use_cases")}
+                                        for x in sug.get("suggestions", [])],
+                        "suggested_at": sug.get("as_of", ""), "fetching": self.agent.fetching.get(cid, ""),
+                        "signins": {k.split("/", 1)[1]: v for k, v in self.signins.items() if k.startswith(cid + "/")},
+                        "gst_pending": {k: self.gst_pending[cid][k] for k in ("gstin", "mode")} if cid in self.gst_pending else None}
+        return {"catalog": CATALOG, "can_flowiq": bool(s.get("token")), "companies": out}
+
+    def _company(self, b) -> str:
+        cid = b.get("company_key")
+        if cid not in {c["company_key"] for c in secure_store.load().get("companies", [])}:
+            raise ValueError("Choose one of the connected companies.")
+        return cid
+
+    @staticmethod
+    def _provider(b) -> str:
+        pid = b.get("provider")
+        if pid not in CATALOG:
+            raise ValueError("unknown connector")
+        return pid
+
+    def _connected(self, cid: str, pid: str) -> None:
+        connectors.record(cid)
+        self._push()
+        self.agent.fetch_connectors(cid, [pid])          # fetch its data now, not at the next run
+
+    def connect_own(self, b):
+        cid, pid = self._company(b), self._provider(b)
+        rec = auth.connect_own(cid, pid, b.get("fields") or {})
+        self._connected(cid, pid)
+        return {"saved": True, "account": rec}
+
+    def signin(self, b):
+        cid, pid = self._company(b), self._provider(b)
+        r = auth.flowiq_start(self.agent.client(), cid, pid)
+        key = f"{cid}/{pid}"
+        st = {"status": "waiting", "url": r["authorize_url"], "error": ""}
+        self.signins[key] = st
+        threading.Thread(target=self._poll_signin, args=(key, cid, pid, r["state"], int(r.get("expires_in", 900))), daemon=True).start()
+        try:
+            webbrowser.open(r["authorize_url"])
+        except Exception:
+            pass
+        return {"authorize_url": r["authorize_url"]}
+
+    def _poll_signin(self, key: str, cid: str, pid: str, state: str, ttl: int):
+        st = self.signins.get(key)
+        deadline = time.time() + ttl
+        while time.time() < deadline and self.signins.get(key) is st:
+            time.sleep(3)
+            client = self.agent.client()
+            if client is None:
+                continue
+            try:
+                rec = auth.flowiq_pickup(client, cid, pid, state)
+            except ValueError as e:
+                st.update(status="failed", error=str(e))
+                return
+            except ApiError as e:
+                if e.status in (400, 404, 410):
+                    st.update(status="failed", error="The sign-in expired - try again.")
+                    return
+                continue
+            if rec:
+                st.update(status="connected")
+                self._connected(cid, pid)
+                return
+        if st.get("status") == "waiting":
+            st.update(status="failed", error="The sign-in was not finished within the time allowed - try again.")
+
+    def gst_otp(self, b):
+        cid = self._company(b)
+        self.gst_pending[cid] = auth.gst_request_otp(self.agent.client(), cid, b.get("mode", ""), b.get("gstin", ""), b.get("username", ""), b.get("fields"))
+        return {"sent": True}
+
+    def gst_verify(self, b):
+        cid = self._company(b)
+        pending = self.gst_pending.get(cid)
+        if not pending:
+            raise ValueError("Request the OTP first.")
+        rec = auth.gst_verify(self.agent.client(), pending, b.get("otp", ""))
+        self.gst_pending.pop(cid, None)
+        self._connected(cid, "gst_portal")
+        return {"saved": True, "account": rec}
+
+    def disconnect(self, b):
+        cid, pid = self._company(b), self._provider(b)
+        accounts.remove(cid, pid)
+        self.signins.pop(f"{cid}/{pid}", None)
+        if pid == "gst_portal":
+            self.gst_pending.pop(cid, None)
+        connectors.record(cid)
+        self._push()
+        self.agent.ev_force = True                       # its folder stops being read
+        self.agent.evidence_wake.set()
+        return {"saved": True}
+
+    def fetch_now(self, b):
+        cid = self._company(b)
+        if not connectors.connected(cid):
+            raise ValueError("Nothing is connected for this company yet.")
+        self.agent.fetch_connectors(cid, [self._provider(b)] if b.get("provider") else None)
+        return {"started": True}
 
     def pair(self, b):
         server = check_base_url(b.get("server", ""))
@@ -216,7 +333,9 @@ class Setup:
 
     ROUTES = {"/api/state": "state", "/api/pair": "pair", "/api/tally/detect": "detect", "/api/tally/test": "test",
               "/api/tally/save": "save_tally", "/api/sources/add": "add_source", "/api/sources/remove": "remove_source",
-              "/api/sources/browse": "browse", "/api/unpair": "unpair"}
+              "/api/sources/browse": "browse", "/api/unpair": "unpair",
+              "/api/connectors/own": "connect_own", "/api/connectors/signin": "signin", "/api/connectors/gst/otp": "gst_otp",
+              "/api/connectors/gst/verify": "gst_verify", "/api/connectors/disconnect": "disconnect", "/api/connectors/fetch": "fetch_now"}
 
 
 def serve(agent, open_browser: bool = True) -> ThreadingHTTPServer:
@@ -265,7 +384,7 @@ def serve(agent, open_browser: bool = True) -> ThreadingHTTPServer:
                 n = min(int(self.headers.get("Content-Length") or 0), 64_000)
                 body = json.loads(self.rfile.read(n) or b"{}")
                 self._send(200, json.dumps(getattr(st, fn)(body)).encode(), "application/json")
-            except (ValueError, tally.TallyConfigError, ApiError) as e:
+            except (ValueError, tally.TallyConfigError, ApiError, ConnectorError) as e:
                 self._send(400, json.dumps({"error": str(e)}).encode(), "application/json")
             except Exception as e:
                 log.exception("setup %s failed", fn)

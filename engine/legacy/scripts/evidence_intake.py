@@ -72,7 +72,10 @@ def inventory(cid):
                 p = os.path.join(base, sid, r)
                 if not sha or not os.path.isfile(p): continue
                 out.append({"sha": sha, "sid": sid, "label": s.get("label", ""), "rel": r, "size": size, "original": orig,
-                            "path": os.path.relpath(p, ROOT).replace("\\", "/")})
+                            "path": os.path.relpath(p, ROOT).replace("\\", "/"),
+                            # a file fetched by a connector arrives typed (agent connectors: .flowiq_types.json)
+                            "hint_type": m.get("hint_type", "") if r == rel else "", "hint_period": m.get("hint_period", "") if r == rel else "",
+                            "connector": s.get("connector", "")})
     return out
 
 
@@ -206,6 +209,9 @@ def scan(cid):
         if o:
             rec.update(type=o.get("type", ""), confidence=1.0, method="owner", period=o.get("period", ""), reasons=f"Confirmed by {o.get('by', 'the owner')}")
             if o.get("type") == "ignore": rec.update(type="", status="ignored")
+        elif it.get("hint_type") in C["types"]:          # fetched from a connected account: what it is, is known
+            rec.update(type=it["hint_type"], confidence=1.0, method="connector", period=it.get("hint_period", ""),
+                       reasons=f"Fetched from {it.get('label') or 'a connected account'} (connected account)")
         elif ext in UNREAD or ext not in READABLE:
             rec.update(status="unsupported", reasons=f"Not read: {UNREAD.get(ext, 'this file type is not read')}")
         else:

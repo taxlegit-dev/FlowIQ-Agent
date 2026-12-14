@@ -178,3 +178,66 @@ create table if not exists rate_limits (
   count int not null,
   window_start timestamptz not null
 );
+
+-- ---- third-party connectors (Amazon, Flipkart, GST Portal ...). Connections are made and kept on the client's PC by the FlowIQ
+-- agent (the sign-in encrypted there); the agent reports each one's status here so the web app can show it. No sign-in and no
+-- platform data is stored here. One row per company and connector.
+create table if not exists connections (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null references tenants(id) on delete cascade,
+  company_id uuid not null references companies(id) on delete cascade,
+  provider text not null check (provider ~ '^[a-z][a-z0-9_]{1,30}$'),
+  status text not null default 'connected' check (status in ('connected','error','expired')),
+  mode text not null default 'flowiq' check (mode in ('flowiq','own')),   -- signed in with FlowIQ's app, or the company's own app
+  account_label text,                                -- what the owner recognises (seller id, GSTIN) - no secret
+  options jsonb not null default '{}'::jsonb,        -- non-secret settings: region, marketplace, GSTIN, session end
+  agent_id uuid references agents(id) on delete set null,
+  last_fetch_at timestamptz,
+  last_files int,
+  last_error text,
+  connected_at timestamptz,
+  updated_at timestamptz not null default now(),
+  unique (company_id, provider)
+);
+-- an earlier version kept the sign-in here: removed (the agent keeps it on the PC now)
+alter table connections drop column if exists secret_enc;
+alter table connections drop column if exists access_enc;
+alter table connections drop column if exists access_expires_at;
+alter table connections drop column if exists connected_by;
+alter table connections add column if not exists mode text not null default 'flowiq';
+alter table connections add column if not exists agent_id uuid references agents(id) on delete set null;
+delete from connections where status not in ('connected','error','expired');
+create index if not exists connections_tenant on connections(tenant_id);
+
+-- Which connections would complete a company's analysis (from the engine's run summary: counts only). Gone from the next
+-- run = no longer suggested; dismissed by the owner = not shown again until the reason changes strength.
+create table if not exists connection_suggestions (
+  company_id uuid not null references companies(id) on delete cascade,
+  tenant_id uuid not null references tenants(id) on delete cascade,
+  provider text not null,
+  strength text not null,
+  vouchers int not null default 0,
+  months_without_gstr2b int not null default 0,
+  use_cases text[] not null default '{}',
+  blocked_use_cases text[] not null default '{}',
+  first_seen_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  dismissed_at timestamptz,
+  primary key (company_id, provider)
+);
+
+-- "Sign in with FlowIQ" in progress (started by an agent): the one-time state of the platform's consent page, then the sign-in
+-- the platform returned, sealed, until that agent collects it (once - the row is deleted as it is handed over). Minutes only.
+drop table if exists connector_states;
+create table if not exists connector_signins (
+  state_hash text primary key,
+  tenant_id uuid not null references tenants(id) on delete cascade,
+  agent_id uuid not null references agents(id) on delete cascade,
+  company_key text not null,
+  provider text not null,
+  status text not null default 'waiting' check (status in ('waiting','ready','failed')),
+  grant_enc text,                                    -- the platform's sign-in, sealed, until the agent collects it
+  error text,
+  expires_at timestamptz not null
+);
+

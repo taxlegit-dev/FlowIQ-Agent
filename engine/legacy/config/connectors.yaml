@@ -1,0 +1,69 @@
+ # connectors.yaml - third-party data connectors (marketplaces, government portals). One block per connector; adding a
+# connector = a block here + its fetcher in the agent (agent/flowiq_agent/connectors/<id>.py) + its sign-in in the web app
+# (web/src/lib/connectors/<id>.ts). Nothing in the use cases changes: a connector's files arrive in the evidence pipeline
+# already typed (evidence_types.yaml), exactly as if the owner had dropped the downloads into a folder.
+#
+#   name / short          shown to the owner
+#   produces              evidence types the connector's files carry (evidence_types.yaml > types)
+#   use_cases             use cases its data feeds (switched on per company in the web app)
+#   signals               what in the company's own Tally data says the connector would help (scripts/connector_suggest.py):
+#     party_regex           party / ledger names that point to the platform (sales, receipts, fees)
+#     ledger_regex          other ledgers that point to it (TCS, marketplace fees, input GST ...)
+#     min_vouchers          vouchers with those ledgers before the connector is suggested (one stray entry is not enough)
+#     fresh_days            evidence of the connector's types younger than this = the owner already brings the data in (folder)
+#   benefit               why connect, in one sentence (the suggestion's reason)
+#   adds                  what data it brings
+#   manual                how to get the same data without connecting (downloads into a folder)
+connectors:
+  amazon:
+    name: Amazon Seller Central
+    short: Amazon
+    produces: [marketplace_reports]
+    use_cases: [UC9, UC47, UC48, UC49, UC50, UC51, UC52, UC54]
+    signals:
+      party_regex: '(?i)\bamazon\b|\bamzn\b|amazon seller services|\bastpl\b'
+      ledger_regex: '(?i)amazon|\bfba\b'
+      min_vouchers: 5
+      fresh_days: 45
+    benefit: "Tally shows sales, receipts or fees with Amazon; connecting Seller Central lets FlowIQ match every order, settlement, fee, refund, TCS and FBA stock movement to the books."
+    adds: [Settlement reports, All Orders report, Tax report (MTR B2B / B2C), FBA customer returns, FBA inventory ledger, FBA reimbursements, Active listings]
+    manual: "Seller Central > Reports: download the same reports into a folder added in the FlowIQ agent."
+  flipkart:
+    name: Flipkart Seller Hub
+    short: Flipkart
+    produces: [flipkart_reports]
+    use_cases: [UC66]
+    signals:
+      party_regex: '(?i)flipkart|\bekart\b|instakart'
+      ledger_regex: '(?i)flipkart'
+      min_vouchers: 5
+      fresh_days: 45
+    benefit: "Tally shows sales, receipts or fees with Flipkart; connecting Seller Hub lets FlowIQ match orders, returns and payouts to the books and find missing sales, credit notes and short settlements."
+    adds: [Orders and shipments, Returns, Listings]
+    manual: "Seller Hub > Reports: download the orders, returns and payments reports into a folder added in the FlowIQ agent."
+  gst_portal:
+    name: GST Portal (through a GST Suvidha Provider)
+    short: GST Portal
+    produces: [gstr2b, gstr1_summary, gstr3b_summary]
+    use_cases: [UC6, UC38, UC65]
+    signals:
+      party_regex: ''
+      ledger_regex: '(?i)input.*(cgst|sgst|igst|gst)|(cgst|sgst|igst).*input|\bitc\b'
+      min_vouchers: 10
+      fresh_days: 40
+    benefit: "Tally carries input GST but FlowIQ has no GSTR-2B for the latest months; connecting the GST Portal brings GSTR-2B, GSTR-1 and GSTR-3B every month so input credit and output tax are checked bill by bill."
+    adds: [GSTR-2B (monthly), GSTR-1 summary, GSTR-3B summary]
+    manual: "GST Portal > Returns dashboard: download GSTR-2B (JSON) each month into a folder added in the FlowIQ agent."
+  zoho_crm:
+    name: Zoho CRM
+    short: Zoho CRM
+    produces: [crm_records]
+    use_cases: [UC67]
+    signals:                       # nothing in Tally shows a CRM: never suggested from the books, connected on request
+      party_regex: ''
+      ledger_regex: ''
+      min_vouchers: 1
+      fresh_days: 30
+    benefit: "Deals, stages and owners from Zoho CRM: pipeline and forecast on the dashboard, overdue and stuck deals per owner, and deals won in CRM checked against the sales invoices in Tally."
+    adds: [Deals and pipeline stages, Accounts, Deal owners]
+    manual: "Zoho CRM > Deals and Accounts > Export (CSV) into a folder added in the FlowIQ agent."

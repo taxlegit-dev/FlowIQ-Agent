@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from . import api as api_mod
-from . import bundle, company_rules, local, paths, sources, workspace
+from . import bundle, company_rules, connectors, local, paths, sources, workspace
 from .tally import TallyEndpoint
 
 log = logging.getLogger("flowiq.jobs")
@@ -69,7 +69,15 @@ def run(client: api_mod.Api, job: dict, ep: TallyEndpoint, settings: dict) -> No
         if job.get("sync", True):
             _sync(job, ep)
             _event(client, job, "synced")
-        copied = sources.mirror(settings.get("sources", {}).get(cid, []), workspace.company_dir(cid) / "evidence", cid)
+        cx: list[dict] = []
+        if job.get("sync", True) and connectors.connected(cid):  # accounts connected on this PC (Amazon, Flipkart, GST Portal ...)
+            cx = connectors.run_all(client, cid)
+            try:
+                connectors.report(client, [cid])
+            except api_mod.ApiError as e:                    # the fetched data is used anyway; only the status screen waits
+                log.warning("connector status not sent: %s", e)
+        folders = settings.get("sources", {}).get(cid, []) + connectors.folder_sources(cid)
+        copied = sources.mirror(folders, workspace.company_dir(cid) / "evidence", cid)
         od = workspace.company_dir(cid) / "review" / "owner_decisions.json"
         sent = [d["finding_id"] for d in _read(od, [])]
         _inflight(job["id"]).parent.mkdir(parents=True, exist_ok=True)
@@ -84,7 +92,8 @@ def run(client: api_mod.Api, job: dict, ep: TallyEndpoint, settings: dict) -> No
         if len(enc) > int(job.get("max_bundle_bytes", 250 * 1024 * 1024)):
             raise JobFailed("The company's data bundle is larger than the processing limit.")
         api_mod.put_bytes(job["upload_url"], enc)
-        _event(client, job, "uploaded", bytes=len(enc), skipped_files=len(skipped), source_files_copied=copied)
+        _event(client, job, "uploaded", bytes=len(enc), skipped_files=len(skipped), source_files_copied=copied,
+               connector_files=sum(r.get("files", 0) for r in cx), connector_errors=sum(1 for r in cx if not r.get("ok")))
 
 
 def store(client: api_mod.Api, job: dict) -> None:

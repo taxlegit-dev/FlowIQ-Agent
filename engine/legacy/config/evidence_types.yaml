@@ -39,6 +39,8 @@ types:
   tds_return:         {name: "TDS return summary (24Q / 26Q)", used_by: [UC17], proves: "TDS reported in the quarterly returns", keywords: [26q, 24q, tds return]}
   marketplace_reports: {name: "Marketplace seller reports (Amazon Seller Central downloads)", used_by: [UC9, UC47, UC48, UC49, UC50, UC51, UC52, UC54], proves: "orders, settlements, fees, returns, claims, advertising and FBA stock as the marketplace reports them", keywords: [settlement, seller central, fba, amazon]}
   close_checklist:    {name: "Month-end close checklist", used_by: [UC26], proves: "close tasks with owner, due date and status", keywords: [close checklist, month end close, closing checklist]}
+  flipkart_reports:   {name: "Flipkart Seller Hub reports", used_by: [UC66], proves: "orders, shipments, returns and payouts as Flipkart reports them", keywords: [flipkart, seller hub]}
+  crm_records:        {name: "CRM deals and accounts", used_by: [UC67], proves: "deals, stages, amounts, closing dates and owners as the CRM holds them", keywords: [zoho crm, deals, pipeline, opportunities]}
   # ---- registers used by the housing-society use cases UC55-UC65 (resident app / ERP exports, meters, estate office, society records)
   society_payments:   {name: "Resident app / ERP payments report", used_by: [UC55, UC56], proves: "every payment a member made: transaction id, flat, amount, mode, status (success / refunded / bounced)", keywords: [mygate payments, payments report, collection report, nobrokerhood payments, adda payments]}
   gateway_settlement: {name: "Payment-gateway settlement report", used_by: [UC55], proves: "which app payments the gateway settled, with fees and refunds deducted", keywords: [settlement report, pg settlement, gateway settlement]}
@@ -123,6 +125,8 @@ use_cases:
   UC63: [fd_register, mc_minutes, bank_records]
   UC64: [certificates_register, insurance_register, mc_minutes]
   UC65: [society_bills, gstr3b_summary, form26as]
+  UC66: [flipkart_reports, bank_records]
+  UC67: [crm_records, sales_invoices]
 # Key evidence per use case: when a REAL document of any of these types is found for the action, it shows "Evidence attached";
 # real documents of other types only = "Evidence partly attached"; none = "Evidence missing". Missing evidence never blocks an action...
 key_evidence:
@@ -153,6 +157,8 @@ intake:
 placement:
   gstr2b: "gstr2b/{period}"
   marketplace_reports: "amazon/_from_sources/{source}"
+  flipkart_reports: "flipkart/_from_sources/{source}"
+  crm_records: "crm/_from_sources/{source}"
 # The columns each register is read by (the first name of each field is what the use cases look for). A file's own headings
 # are mapped to these; unmapped columns are kept, renamed x_<heading>, so they never shadow a mapped one.
 # check: text | number | date | month | email | mobile | party (must match a Tally customer or supplier)

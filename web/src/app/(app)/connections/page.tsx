@@ -5,6 +5,7 @@ import { EVIDENCE_LABELS, USE_CASES } from "@/lib/catalogue";
 import { db } from "@/lib/db";
 import { RevokeButton } from "@/components/RevokeButton";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { ConnectorsCard } from "@/components/connections/ConnectorsCard";
 
 type Tally = { configured?: boolean; mode?: string; host?: string; port?: number; ok?: boolean; code?: string; message?: string; open_companies?: string[]; checked_at?: string };
 type Agent = { id: string; name: string; version: string | null; os: string | null; tally: Tally; last_seen: string | null; online: boolean };
@@ -23,7 +24,8 @@ export default async function Connections() {
   return (
     <>
       <AutoRefresh active={true} intervalMs={10000} />
-      <PageHead title="Connections" sub="FlowIQ agents on your Tally PCs, and what each company can use" />
+      <PageHead title="Connections" sub="FlowIQ agents on your Tally PCs, connected marketplaces and portals, and what each company can use" />
+      <ConnectorsCard tenantId={u.tenant_id} isOwner={can(u, "owner")} canRun={can(u, "checker")} />
       <div className="card">
         <h2>FlowIQ Agents and TallyPrime</h2>
         <p className="mute">The agent runs on the PC or server with TallyPrime. Tally data, actions and reports stay on that machine.

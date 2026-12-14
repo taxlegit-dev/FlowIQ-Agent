@@ -22,6 +22,7 @@ MAX_FILES = 3000
 MAX_ZIP_MEMBERS = 500
 MAX_ZIP_TOTAL = 200 * 1024 * 1024
 SKIP_NAME = re.compile(r"^(~\$|\.|thumbs\.db$|desktop\.ini$)", re.I)
+HINTS = ".flowiq_types.json"        # written by the agent's connectors (connectors/base.py): file -> evidence type, period
 
 
 def label_ok(label: str) -> str:
@@ -160,7 +161,8 @@ def mirror(folder_sources: list[dict], evidence_dir: Path, cid: str = "") -> int
         mp = manifest_path(evidence_dir, sid)
         man = _read(mp, {"files": {}})
         files: dict = man.get("files", {})
-        entry = {"id": sid, "label": s.get("label", ""), "path": s.get("path", ""), "added_at": s.get("added_at", ""), "status": "ok"}
+        entry = {"id": sid, "label": s.get("label", ""), "path": s.get("path", ""), "added_at": s.get("added_at", ""), "status": "ok",
+                 **({"connector": s["connector"]} if s.get("connector") else {})}
         try:
             src = check_folder(s["path"])
         except ValueError as e:
@@ -168,10 +170,13 @@ def mirror(folder_sources: list[dict], evidence_dir: Path, cid: str = "") -> int
             continue
         now = scan(src)
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
+        hints = _read(src / HINTS, {}).get("files", {}) if s.get("connector") else {}   # a connector's folder labels its files
         for rel, (size, mtime) in now.items():
             old = files.get(rel)
+            hint = hints.get(rel.replace("\\", "/")) or {}
             if old and old.get("size") == size and old.get("mtime") == mtime and (dest / rel).exists():
                 old["last_seen"] = stamp
+                if hint.get("type"): old.update(hint_type=hint["type"], hint_period=hint.get("period", ""))
                 continue
             f, t = src / rel, dest / rel
             try:
@@ -179,6 +184,7 @@ def mirror(folder_sources: list[dict], evidence_dir: Path, cid: str = "") -> int
                 shutil.copy2(f, t)
                 rec = {"size": size, "mtime": mtime, "sha256": _sha256(t), "first_seen": (old or {}).get("first_seen", stamp),
                        "last_seen": stamp, "changed_at": stamp, "original": str(f)}
+                if hint.get("type"): rec.update(hint_type=hint["type"], hint_period=hint.get("period", ""))
                 if t.suffix.lower() == ".zip":   # the archive's files are read, not the archive
                     zd = t.with_name(t.name + ".d")
                     shutil.rmtree(zd, ignore_errors=True)

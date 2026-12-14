@@ -6,6 +6,7 @@ import { seal, unseal } from "./crypto";
 import { callEngine } from "./engine";
 import { HttpError } from "./http";
 import { bundleKey, getUrl, putUrl, removeObjects } from "./storage";
+import { saveSuggestions, type Suggestion } from "./connectors";
 
 /**
  * Job lifecycle (one company per job, one active job per company):
@@ -199,6 +200,8 @@ export async function advance(jobId: string) {
               steps = steps || ${sql.json({ engine: { ...res.data.steps, seconds: res.data.seconds } })},
               error = null, locked_until = null, updated_at = now() where id = ${jobId}`;
     await removeObjects([bundleKey(row.tenant_id, row.id, "in")]).catch(() => undefined);
+    const sugg = (res.data.summary as { connector_suggestions?: Suggestion[] }).connector_suggestions;
+    if (Array.isArray(sugg)) await saveSuggestions(row.tenant_id, row.company_id, sugg).catch((e) => console.warn("suggestions", e instanceof Error ? e.message : e));
     await wakeAgent(row.tenant_id, row.agent_id);           // the agent collects the results now, not at its next 15 s look
     await bump(row.company_id);
     return;
@@ -226,6 +229,7 @@ export async function sweep() {
   await sql`delete from relay_requests where expires_at < now()`;
   await sql`delete from agent_pairings where expires_at < now() - interval '1 day'`;
   await sql`delete from reply_routes where expires_at < now()`;
+  await sql`delete from connector_signins where expires_at < now()`;
   await sql`delete from rate_limits where window_start < now() - interval '1 day'`;
   return { advanced: ready.length, timed_out: timedOut.length, failed_stuck: stuck.length };
 }
